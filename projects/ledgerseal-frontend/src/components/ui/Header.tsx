@@ -1,115 +1,49 @@
-import { useLocation, Link } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { ellipseAddress } from '../../utils/ellipseAddress'
-import { useState } from 'react'
+import { useEffect, useState, ReactNode } from 'react'
 import ConnectWalletModal from '../ConnectWalletModal'
-import {
-  ShieldCheckIcon,
-  DocumentPlusIcon,
-  MagnifyingGlassIcon,
-  ClockIcon,
-  DocumentTextIcon,
-  XCircleIcon,
-  ArrowRightIcon,
-  WalletIcon,
-} from '@heroicons/react/24/outline'
+import { ShieldCheckIcon, Squares2X2Icon, DocumentPlusIcon, MagnifyingGlassIcon, ClockIcon, RectangleStackIcon, ClipboardDocumentListIcon, ArrowsRightLeftIcon, DocumentTextIcon, Cog6ToothIcon, WalletIcon, Bars3Icon, XMarkIcon, BeakerIcon, ChevronRightIcon } from '@heroicons/react/24/outline'
 
-const NAV_ITEMS = [
-  { path: '/', label: 'Dashboard', icon: ShieldCheckIcon },
-  { path: '/upload', label: 'Register', icon: DocumentPlusIcon },
-  { path: '/verify', label: 'Verify', icon: MagnifyingGlassIcon },
-  { path: '/chain', label: 'Custody', icon: ClockIcon },
-  { path: '/history', label: 'History', icon: MagnifyingGlassIcon },
-  { path: '/logs', label: 'Logs', icon: ClockIcon },
-  { path: '/transfer', label: 'Transfer', icon: ClockIcon },
-  { path: '/certificate', label: 'Certificate', icon: DocumentPlusIcon },
-  { path: '/settings', label: 'Settings', icon: WalletIcon },
-];
-
-export default function Header() {
-  const { wallets, activeAddress } = useWallet()
-  const location = useLocation()
-  const [isMenuOpen, setIsMenuOpen] = useState(false)
-  const [isWalletModalOpen, setIsWalletModalOpen] = useState(false)
-
-  const walletLabel = activeAddress ? ellipseAddress(activeAddress, 6) : 'Connect Wallet'
-
-  return (
-    <header className="glass-card sticky top-0 z-50 px-6 py-4 border-b border-white/10">
-      <div className="max-w-7xl mx-auto flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-3 group">
-          <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-2xl flex items-center justify-center shadow-2xl group-hover:scale-110 transition-transform duration-300">
-            <ShieldCheckIcon className="w-7 h-7 text-white" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
-              ChainProof
-            </h1>
-            <p className="text-xs text-white/60 font-medium">Digital Evidence Verification</p>
-          </div>
-        </Link>
-
-        <nav className="hidden md:flex items-center gap-1">
-          {NAV_ITEMS.map(({ path, label, icon: Icon }) => (
-            <Link
-              key={path}
-              to={path}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-all duration-300 ${
-                location.pathname === path
-                  ? 'bg-white/10 backdrop-blur-sm border border-white/30 shadow-lg'
-                  : 'hover:bg-white/5 hover:shadow-md text-white/80 hover:text-white'
-              }`}
-            >
-              <Icon className="w-5 h-5" />
-              {label}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => setIsWalletModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 border border-white/20 hover:bg-white/20 text-white transition-colors"
-          >
-            <WalletIcon className="w-5 h-5" />
-            {walletLabel}
-          </button>
-
-          <button
-            className="md:hidden p-2 rounded-xl hover:bg-white/10 transition-colors"
-            onClick={() => setIsMenuOpen(!isMenuOpen)}
-          >
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </button>
+const groups = [
+  {title:'Workspace', items:[{path:'/', label:'Overview', icon:Squares2X2Icon},{path:'/upload',label:'Register evidence',icon:DocumentPlusIcon},{path:'/history',label:'Evidence registry',icon:RectangleStackIcon}]},
+  {title:'Verification', items:[{path:'/verify',label:'Verify evidence',icon:MagnifyingGlassIcon},{path:'/chain',label:'Chain of custody',icon:ClockIcon},{path:'/logs',label:'Verification logs',icon:ClipboardDocumentListIcon}]},
+  {title:'Operations',items:[{path:'/transfer',label:'Transfer custody',icon:ArrowsRightLeftIcon},{path:'/certificate',label:'Certificates',icon:DocumentTextIcon},{path:'/tamper',label:'Tamper lab',icon:BeakerIcon},{path:'/settings',label:'Settings',icon:Cog6ToothIcon}]}
+]
+export default function Header({children,hiddenPaths=[],hideNavigation=false,accountActions}:{children:ReactNode;hiddenPaths?:string[];hideNavigation?:boolean;accountActions?:ReactNode}){
+  const {activeAddress}=useWallet()
+  const location=useLocation()
+  const [menuOpen,setMenuOpen]=useState(false)
+  const [walletOpen,setWalletOpen]=useState(false)
+  useEffect(()=>setMenuOpen(false),[location.pathname])
+  useEffect(()=>{
+    if(!menuOpen)return
+    const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setMenuOpen(false)}
+    window.addEventListener('keydown',close)
+    return()=>window.removeEventListener('keydown',close)
+  },[menuOpen])
+  const brand=<NavLink to="/" className="brand-link" aria-label="ChainProof home"><span className="brand-mark"><ShieldCheckIcon className="w-6 h-6"/></span><span className="brand-name">Chain<span>Proof</span></span></NavLink>
+  const nav=<nav aria-label="Main navigation">{groups.map(group=>{
+    const items=group.items.filter(item=>!hiddenPaths.includes(item.path))
+    return items.length>0&&<div key={group.title} className="nav-group"><p className="nav-group-title">{group.title}</p>{items.map(({path,label,icon:Icon})=><NavLink key={path} to={path} end={path==='/'} onClick={()=>setMenuOpen(false)} className={({isActive})=>'nav-link '+(isActive?'nav-link-active':'')}><Icon className="w-[18px] h-[18px]" aria-hidden="true"/><span>{label}</span></NavLink>)}</div>
+  })}</nav>
+  const label=location.pathname.startsWith('/detail/')?'Evidence details':groups.flatMap(g=>g.items).find(x=>x.path==='/'?location.pathname==='/':location.pathname.startsWith(x.path))?.label||'Workspace'
+  return <div className={'app-shell '+(hideNavigation?'public-shell':'')}>
+    <a className="skip-link" href="#main-content">Skip to content</a>
+    {!hideNavigation&&<aside className="desktop-sidebar hidden lg:flex flex-col"><div className="px-2">{brand}<p className="hint mt-2">Digital evidence workspace</p></div><div className="mt-8 flex-1 overflow-y-auto min-h-0">{nav}</div><div className="sidebar-footer"><div className="flex items-center gap-2 text-sm font-semibold"><span className="w-2 h-2 bg-teal-300 rounded-full"/>Algorand TestNet</div><p className="hint mt-1">Demo network · synthetic files only</p></div></aside>}
+    <div className="min-w-0">
+      <header className="app-topbar">
+        <div className={hideNavigation?'flex items-center gap-2':'flex items-center gap-2 lg:hidden'}>
+          {!hideNavigation&&<button type="button" className="icon-button" aria-label={menuOpen?'Close menu':'Open menu'} aria-expanded={menuOpen} onClick={()=>setMenuOpen(!menuOpen)}>{menuOpen?<XMarkIcon className="w-5 h-5"/>:<Bars3Icon className="w-5 h-5"/>}</button>}
+          {brand}
         </div>
-      </div>
-
-      {isMenuOpen && (
-        <div className="md:hidden mt-4 pt-4 border-t border-white/10">
-          <nav className="flex flex-col gap-2">
-            {NAV_ITEMS.map(({ path, label, icon: Icon }) => (
-              <Link
-                key={path}
-                to={path}
-                className={`flex items-center gap-3 p-3 rounded-xl font-medium transition-all ${
-                  location.pathname === path ? 'bg-white/10 border border-white/30' : 'hover:bg-white/10'
-                }`}
-                onClick={() => setIsMenuOpen(false)}
-              >
-                <Icon className="w-5 h-5 flex-shrink-0" />
-                {label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-      )}
-
-      <ConnectWalletModal
-        isOpen={isWalletModalOpen}
-        onClose={() => setIsWalletModalOpen(false)}
-      />
-    </header>
-  )
+        {!hideNavigation&&<div className="hidden lg:flex items-center gap-2 text-sm text-slate-400"><span>Workspace</span><ChevronRightIcon className="w-4 h-4"/><span className="text-slate-100 font-medium">{label}</span></div>}
+        {hideNavigation&&<span className="ml-auto hidden md:inline-flex pill pill-neutral">Algorand TestNet</span>}
+        <div className="flex items-center gap-2 ml-auto min-w-0">{accountActions}<button type="button" className="wallet-button" onClick={()=>setWalletOpen(true)} aria-label={activeAddress?'Manage connected wallet':'Connect wallet'} title={activeAddress||'Connect wallet'}><WalletIcon className="w-5 h-5"/><span className="hidden sm:block truncate">{activeAddress?ellipseAddress(activeAddress,5):'Connect wallet'}</span><span className="sm:hidden">{activeAddress?'Wallet':'Connect'}</span>{activeAddress&&<span className="w-2 h-2 rounded-full bg-teal-300"/>}</button></div>
+      </header>
+      {!hideNavigation&&menuOpen&&<div className="mobile-navigation lg:hidden">{nav}</div>}
+      <main id="main-content" className="app-content">{children}</main>
+    </div>
+    <ConnectWalletModal isOpen={walletOpen} onClose={()=>setWalletOpen(false)}/>
+  </div>
 }

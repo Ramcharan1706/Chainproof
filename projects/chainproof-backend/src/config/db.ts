@@ -38,6 +38,17 @@ const schema = [
     evidence_id TEXT NOT NULL REFERENCES evidence(id), trust_score INTEGER, result TEXT,
     timestamp BIGINT, proof_version INTEGER NOT NULL DEFAULT 0
   )`,
+  'ALTER TABLE verifications ADD COLUMN IF NOT EXISTS actor TEXT',
+  `CREATE TABLE IF NOT EXISTS wallet_challenges (
+    nonce TEXT PRIMARY KEY,address TEXT NOT NULL,unsigned_tx TEXT NOT NULL,origin TEXT NOT NULL,expires_at BIGINT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS wallet_sessions (
+    token_hash TEXT PRIMARY KEY,address TEXT NOT NULL,expires_at BIGINT NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS challenge_expiry ON wallet_challenges(expires_at)',
+  'CREATE INDEX IF NOT EXISTS session_expiry ON wallet_sessions(expires_at)',
+  'CREATE INDEX IF NOT EXISTS evidence_owner ON evidence(owner)',
+  'CREATE INDEX IF NOT EXISTS verification_actor ON verifications(actor,timestamp)',
   'CREATE UNIQUE INDEX IF NOT EXISTS evidence_v2_txn ON evidence(txn_id) WHERE proof_version = 2',
   'CREATE UNIQUE INDEX IF NOT EXISTS custody_proof_txn ON custody(txn_id) WHERE txn_id IS NOT NULL',
   'CREATE INDEX IF NOT EXISTS custody_evidence ON custody(evidence_id, id)',

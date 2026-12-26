@@ -1,7 +1,10 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { ArrowUpTrayIcon, CheckCircleIcon, ClockIcon, ExclamationTriangleIcon, DocumentIcon, LinkIcon } from '@heroicons/react/24/outline';
 import { useWallet } from '@txnlab/use-wallet-react';
+import { Link } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSnackbar } from 'notistack';
+import { PageHeader, Panel, Value, Status, ErrorState } from '../components/ui/Primitives';
 import CopyButton from '../components/CopyButton';
 import { evidenceAPI } from '../services/api';
 import { useAlgoPayment } from '../utils/algoPayment';
@@ -29,20 +32,24 @@ export default function Upload() {
   const [previewUrl, setPreviewUrl] = useState('');
   const [dragActive, setDragActive] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [error,setError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { activeAddress, isReady } = useWallet();
   const { sendPayment, loading: paymentLoading } = useAlgoPayment();
   const { enqueueSnackbar } = useSnackbar();
+  const queryClient = useQueryClient();
 
   const reset = () => {
     setStep('file');
+    setError('');
     setFile(null);
     setHash('');
     setTxnId('');
     setEvidenceId('');
     setPreviewUrl('');
     setIsProcessing(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const onDragOver = (e: React.DragEvent) => {
@@ -55,18 +62,19 @@ export default function Upload() {
     setDragActive(false);
     const droppedFile = e.dataTransfer.files[0];
     if (droppedFile && droppedFile.size <= 10 * 1024 * 1024) {
-      setFile(droppedFile);
+      setFile(droppedFile); setError('');
     } else {
-      enqueueSnackbar('File too large (max 10MB)', { variant: 'error' });
+      setError('Choose a file no larger than 10 MB.');
     }
   };
 
   const onFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
-    if (selectedFile && selectedFile.size <= 10 * 1024 * 1024) {
-      setFile(selectedFile);
+    if (!selectedFile) return;
+    if (selectedFile.size <= 10 * 1024 * 1024) {
+      setFile(selectedFile); setError('');
     } else {
-      enqueueSnackbar('File too large (max 10MB)', { variant: 'error' });
+      setError('Choose a file no larger than 10 MB.');
     }
   };
 
@@ -74,11 +82,12 @@ export default function Upload() {
     if (!file) return;
     try {
       setIsProcessing(true);
+      setError('');
       const fileHash = await computeSHA256(file);
       setHash(fileHash);
       setStep('hash');
     } catch (error) {
-      enqueueSnackbar('Hash generation failed', { variant: 'error' });
+      setError('Hash generation failed. Please retry.');
       setStep('error');
     } finally {
       setIsProcessing(false);
@@ -93,6 +102,7 @@ export default function Upload() {
 
     try {
       setIsProcessing(true);
+      setError('');
       const result = await sendPayment({
         note: `chainproof:v2:register:${hash}:${await computeSHA256(new File([JSON.stringify({name:file.name,size:file.size})], 'metadata'))}`,
         receiver: activeAddress,
@@ -107,8 +117,8 @@ export default function Upload() {
       enqueueSnackbar(`Payment TX: ${result.txId.slice(0, 8)}...`, { variant: 'success' });
     } catch (error: any) {
       console.error('Payment error:', error);
-      enqueueSnackbar(`Payment failed: ${error.message}`, { variant: 'error' });
-      setStep('error');
+      setError(error.message || 'Wallet signature failed.');
+      setStep('hash');
     } finally {
       setIsProcessing(false);
     }
@@ -119,6 +129,7 @@ export default function Upload() {
 
     try {
       setIsProcessing(true);
+      setError('');
 
       const formData = new FormData();
       formData.append('file', file);
@@ -131,16 +142,17 @@ export default function Upload() {
 
       setEvidenceId(response.evidenceId || '');
       setStep('success');
+      void queryClient.invalidateQueries({queryKey: ['evidence']});
 
       enqueueSnackbar('Evidence hash registered on TestNet', { variant: 'success' });
     } catch (error: any) {
       console.error('Backend upload error:', error);
-      enqueueSnackbar(`Backend error: ${error.message}`, { variant: 'error' });
+      setError(error.message || 'Record could not be saved. Retry the same proof.');
       setStep('payment'); // Retry the same proof; never ask the wallet to pay again.
     } finally {
       setIsProcessing(false);
     }
-  }, [activeAddress, file, hash, txnId, enqueueSnackbar]);
+  }, [activeAddress, file, hash, txnId, enqueueSnackbar, queryClient]);
 
   const handleNext = useCallback(() => {
     switch (step) {
@@ -164,204 +176,30 @@ export default function Upload() {
     return undefined;
   }, [file]);
 
-  const getExplorerLink = (id: string) => `https://testnet.explorer.perawallet.app/tx/${id}`;
-
-  const StepIndicator = ({ current }: { current: Step }) => (
-    <div className="flex items-center space-x-2 mb-6">
-      {(['file', 'hash', 'payment', 'backend', 'success'] as Step[]).map(s => {
-        const stepIndex = ['file', 'hash', 'payment', 'backend', 'success'].indexOf(s);
-        const currentIndex = ['file', 'hash', 'payment', 'backend', 'success'].indexOf(current);
-        let bgClass = 'bg-gray-300';
-        let textClass = '';
-        if (stepIndex === currentIndex) {
-          bgClass = 'bg-blue-500';
-          textClass = 'text-white';
-        } else if (stepIndex < currentIndex) {
-          bgClass = 'bg-green-500';
-          textClass = 'text-white';
-        }
-        return (
-          <div key={s} className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${bgClass} ${textClass}`}>
-            {stepIndex + 1}
+  const steps = ['Select file', 'Sign proof', 'Save record', 'Complete'];
+  const current = step === 'file' || step === 'error' ? 0 : step === 'hash' ? 1 : step === 'success' ? 3 : 2;
+  const busy = isProcessing || paymentLoading;
+  return <section className="page">
+    <PageHeader title="Register evidence" description="Create a fingerprint from a file, anchor it with a wallet-signed proof, and save the record."/>
+    <ol className="grid grid-cols-2 sm:grid-cols-4 gap-2" aria-label="Registration progress">{steps.map((label,index)=><li key={label} className="step-item" data-state={index===current?'current':index<current?'done':'future'} aria-current={index===current?'step':undefined}><span className="step-number">{index<current?'✓':index+1}</span><span>{label}</span></li>)}</ol>
+    <div className="grid lg:grid-cols-[minmax(0,1fr)_300px] gap-4">
+      <Panel title={step==='file'?'Select evidence file':step==='hash'?'Review and sign proof':step==='payment'?'Save the record':step==='success'?'Registration complete':'File could not be processed'}>
+        {error&&<div className="mb-4"><ErrorState message={error}/></div>}
+        {step==='file'&&<div className="space-y-4">
+          <div className={'border-2 border-dashed rounded-xl p-8 sm:p-12 text-center '+(dragActive?'border-teal-400 bg-teal-500/10':'border-slate-600 bg-[#0c1722]')} onDragOver={e=>{if(!busy)onDragOver(e);else e.preventDefault()}} onDrop={e=>{if(!busy)onDrop(e);else e.preventDefault()}} onDragLeave={()=>setDragActive(false)}>
+            <span className="empty-icon mx-auto mb-4 text-teal-300"><ArrowUpTrayIcon className="w-7 h-7"/></span><h2 className="font-semibold text-lg">Drag and drop your file</h2><p className="muted mt-2 mb-4">Any supported file up to 10 MB</p><input ref={fileInputRef} type="file" hidden onChange={onFileSelect}/><button type="button" className="btn-outline" disabled={busy} onClick={()=>fileInputRef.current?.click()}>{file?'Change file':'Browse files'}</button>
           </div>
-        );
-      })}
-    </div>
-  );
-
-  // ✅ FIXED: Buttons for file selected state
-  const FileSelectedButtons = () => (
-    <div className="flex gap-4">
-      <button
-        onClick={() => fileInputRef.current?.click()}
-        className="flex-1 bg-gradient-to-r from-gray-400 to-gray-500 text-white py-4 rounded-2xl font-semibold hover:from-gray-500 hover:to-gray-600 transition-all shadow-lg"
-      >
-        Change File
-      </button>
-      <button
-        onClick={generateHash}
-        disabled={isProcessing}
-        className="flex-1 bg-gradient-to-r from-emerald-500 to-green-600 text-white py-4 rounded-2xl font-bold shadow-xl hover:shadow-2xl disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
-      >
-        {isProcessing ? (
-          <>
-            <ClockIcon className="w-5 h-5 animate-spin" />
-            Analyzing...
-          </>
-        ) : (
-          'Generate file hash'
-        )}
-      </button>
-    </div>
-  );
-
-  const SuccessContent = () => (
-    <div className="text-center p-8 bg-gradient-to-r from-green-50 to-emerald-50 rounded-2xl border-2 border-green-200 shadow-2xl">
-      <CheckCircleIcon className="w-20 h-20 text-green-500 mx-auto mb-6 animate-bounce" />
-      <h2 className="text-3xl font-bold text-green-800 mb-4">Evidence Secured!</h2>
-      <p className="text-gray-600 mb-8 max-w-md mx-auto">Your file is now permanently timestamped and tamper-proof on Algorand blockchain</p>
-
-      {evidenceId && (
-        <div className="bg-white p-6 rounded-xl shadow-xl border border-gray-200 mb-6 max-w-md mx-auto">
-          <p className="text-sm font-semibold text-gray-600 uppercase tracking-wide mb-3">Your Evidence ID</p>
-          <div className="flex items-center gap-3">
-            <code className="flex-1 bg-gradient-to-r from-emerald-50 to-green-50 p-4 rounded-lg font-mono text-xl font-bold text-green-800 border-2 border-emerald-200 min-h-[4rem] flex items-center justify-center break-all">
-              {evidenceId}
-            </code>
-            <CopyButton text={evidenceId} size="lg" className="bg-emerald-500 hover:bg-emerald-600 shadow-md" />
-          </div>
-        </div>
-      )}
-
-      {hash && (
-        <div className="bg-white p-4 rounded-lg border border-gray-200 mb-4 max-w-md mx-auto">
-          <p className="text-xs font-medium text-gray-500 mb-1">SHA256 Fingerprint</p>
-          <code className="text-xs font-mono text-gray-700 block bg-gray-50 p-2 rounded truncate">{hash}</code>
-        </div>
-      )}
-
-     
-
-      <button
-        onClick={reset}
-        className="w-full bg-gradient-to-r from-indigo-500 to-purple-600 text-white py-4 rounded-2xl font-bold text-lg shadow-xl hover:shadow-2xl hover:scale-[1.02] transition-all"
-      >
-        📁 Upload New Evidence
-      </button>
-    </div>
-  );
-
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-emerald-50">
-      <div className="max-w-2xl mx-auto px-4 py-12">
-        <h1 className="text-5xl font-black text-center mb-16 bg-gradient-to-r from-blue-600 to-emerald-600 bg-clip-text text-transparent drop-shadow-2xl">
-          🔒 LedgerSeal Upload
-        </h1>
-
-        <StepIndicator current={step} />
-
-        {step === 'file' && (
-          <div className={`border-4 border-dashed p-16 text-center rounded-3xl shadow-xl transition-all hover:shadow-2xl cursor-pointer group ${
-            dragActive ? 'border-blue-400 bg-blue-50 ring-4 ring-blue-100' : 'border-gray-300 bg-white/60 hover:border-blue-400'
-          }`}
-            onDragOver={onDragOver}
-            onDrop={onDrop}
-            onDragLeave={() => setDragActive(false)}
-          >
-            <ArrowUpTrayIcon className="w-24 h-24 mx-auto mb-8 text-gray-400 group-hover:text-blue-500 transition-all duration-300" />
-            <h3 className="text-2xl lg:text-3xl font-black mb-4 text-gray-800">Drop your evidence file</h3>
-            <p className="text-xl text-gray-600 mb-8 max-w-md mx-auto leading-relaxed">
-              Drag & drop or click • Max 10MB • SHA256 verified • Algorand timestamped
-            </p>
-            <input ref={fileInputRef} type="file" onChange={onFileSelect} className="hidden" />
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="bg-gradient-to-r from-blue-500 to-indigo-600 text-white px-12 py-5 rounded-2xl font-bold text-lg shadow-2xl hover:shadow-3xl hover:scale-105 transition-all duration-300"
-            >
-              Choose File
-            </button>
-          </div>
-        )}
-
-        {/* ✅ FIXED: Always show file preview + buttons when file selected */}
-        {file && step === 'file' && (
-          <div className="space-y-6">
-            <div className="p-8 bg-white rounded-3xl shadow-2xl border-2 border-blue-100">
-              <div className="flex flex-col lg:flex-row items-start lg:items-center gap-6">
-                <DocumentIcon className="w-20 h-20 text-emerald-500 flex-shrink-0" />
-                <div className="flex-1">
-                  <h3 className="text-2xl font-bold text-gray-900 mb-1 truncate">{file.name}</h3>
-                  <p className="text-xl text-gray-600">{formatBytes(file.size)}</p>
-                </div>
-              </div>
-              {previewUrl && file.type.startsWith("image/") && (
-                <img src={previewUrl} className="mt-8 w-full max-h-80 object-cover rounded-2xl shadow-xl border-4 border-white" alt="Preview" />
-              )}
-            </div>
-            <FileSelectedButtons />
-          </div>
-        )}
-
-        {hash && step === 'hash' && (
-          <div className="p-8 bg-gradient-to-r from-yellow-50 to-amber-50 rounded-3xl border-4 border-yellow-200 shadow-2xl mb-8">
-            <h3 className="text-2xl font-bold text-yellow-800 mb-4 flex items-center gap-3 justify-center">
-              <CheckCircleIcon className="w-8 h-8" />
-              File Fingerprint Generated
-            </h3>
-            <div className="flex items-center gap-4 p-6 bg-yellow-100 rounded-2xl">
-              <code className="flex-1 font-mono text-lg font-semibold text-yellow-900 break-all">{hash}</code>
-            </div>
-            <p className="mt-3 text-gray-700">Sign a zero-ALGO TestNet transaction (network fee only) to register this hash.</p>
-          </div>
-        )}
-
-        {step === 'success' && <SuccessContent />}
-
-        {step === 'error' && (
-          <div className="text-center p-16 bg-gradient-to-r from-rose-50 to-red-50 border-4 border-red-200 rounded-3xl shadow-2xl">
-            <ExclamationTriangleIcon className="w-28 h-28 text-red-500 mx-auto mb-8 animate-pulse" />
-            <h3 className="text-3xl font-bold text-red-800 mb-6">Upload Failed</h3>
-            <p className="text-xl text-gray-600 mb-12 max-w-lg mx-auto leading-relaxed">
-              Something went wrong during processing. Please try again.
-            </p>
-            <button
-              onClick={reset}
-              className="w-full max-w-md mx-auto bg-gradient-to-r from-red-500 to-rose-600 text-white px-12 py-6 rounded-3xl font-bold text-xl shadow-2xl hover:shadow-3xl hover:scale-105 transition-all duration-300"
-            >
-              🔄 Try Again
-            </button>
-          </div>
-        )}
-
-        {/* Other step buttons */}
-        {step !== 'file' && step !== 'success' && step !== 'error' && (
-          <div className="flex gap-6">
-            <button
-              onClick={reset}
-              className="flex-1 bg-gradient-to-r from-gray-400 to-gray-500 text-white py-5 rounded-2xl font-bold shadow-xl hover:shadow-2xl transition-all"
-            >
-              ← Back to Files
-            </button>
-            <button
-              onClick={handleNext}
-              disabled={isProcessing || paymentLoading || !isReady || !activeAddress}
-              className="flex-1 bg-gradient-to-r from-emerald-500 to-teal-600 text-white py-5 rounded-2xl font-bold shadow-xl hover:shadow-2xl disabled:opacity-50 transition-all flex items-center justify-center gap-3"
-            >
-              {isProcessing || paymentLoading ? (
-                <>
-                  <ClockIcon className="w-6 h-6 animate-spin" />
-                  Processing...
-                </>
-              ) : step === 'payment' ? (
-                '🗄️ Store Evidence'
-              ) : (
-                'Continue →'
-              )}
-            </button>
-          </div>
-        )}
+          {file&&<><div className="value-block"><DocumentIcon className="w-8 h-8 text-sky-300"/><div className="min-w-0 flex-1"><p className="font-semibold break-words">{file.name}</p><p className="hint">{formatBytes(file.size)}</p></div><Status tone="success">Selected</Status></div>{previewUrl&&file.type.startsWith('image/')&&<img src={previewUrl} alt="Selected file preview" className="max-h-60 w-full object-contain rounded-lg bg-[#0b121c]"/>}<button className="btn-primary w-full" onClick={generateHash} disabled={busy}>{busy?'Generating fingerprint…':'Generate fingerprint'}</button></>}
+        </div>}
+        {step==='hash'&&<div className="space-y-4"><div className="notice notice-success flex gap-3"><CheckCircleIcon className="w-6 h-6"/><div><h3 className="font-semibold">SHA-256 fingerprint generated</h3><p className="text-sm mt-1">Review the selected file and fingerprint before signing.</p></div></div><Value label="SHA-256 fingerprint" value={hash}/><p className="hint">A zero-ALGO TestNet transaction records the proof. The network fee still applies.</p><div className="flex flex-wrap gap-3"><button disabled={busy} onClick={reset} className="btn-outline">Start over</button><button disabled={busy||!isReady||!activeAddress} onClick={handleNext} className="btn-primary flex-1">{busy?'Approve in wallet…':'Sign registration proof'}</button></div></div>}
+        {step==='payment'&&<div className="space-y-4"><div className="notice notice-warning"><p className="font-semibold">Proof signed</p><p className="text-sm mt-1">Save the record using the same transaction ID. If confirmation fails, retry this step without signing another transaction.</p></div><Value label="Transaction ID" value={txnId}/><button className="btn-primary w-full" disabled={busy||!activeAddress} onClick={handleNext}>{busy?'Saving evidence…':'Save evidence record'}</button></div>}
+        {step==='success'&&<div className="space-y-5" role="status"><div className="notice notice-success flex gap-3"><CheckCircleIcon className="w-8 h-8"/><div><h3 className="font-semibold text-lg">Evidence registered</h3><p className="text-sm mt-1">Keep the original file and evidence ID for future verification.</p></div></div><Value label="Evidence ID" value={evidenceId}/><Value label="Registration transaction" value={txnId}/><div className="flex flex-wrap gap-3"><button className="btn-outline" onClick={reset}>Register another</button>{evidenceId&&<Link className="btn-primary" to={'/detail/'+encodeURIComponent(evidenceId)}>Open evidence record</Link>}</div></div>}
+        {step==='error'&&<button className="btn-outline" onClick={reset}>Choose a different file</button>}
+      </Panel>
+      <div className="space-y-4">
+        <Panel title="Registration summary"><dl className="space-y-4"><div><dt className="hint">Network</dt><dd className="font-semibold mt-1">Algorand TestNet</dd></div><div><dt className="hint">Wallet</dt><dd className="text-xs font-mono break-all mt-1">{activeAddress||'Not connected'}</dd></div><div><dt className="hint">Selected file</dt><dd className="font-medium break-words mt-1">{file?.name||'No file selected'}</dd></div><div><dt className="hint">File size</dt><dd className="font-medium mt-1">{file?formatBytes(file.size):'—'}</dd></div></dl></Panel>
+        <div className="notice"><p className="font-semibold mb-1">Before registering</p><p className="hint">Use synthetic, non-sensitive evidence. Keep a local original; ChainProof stores proof details, not the original file on-chain.</p></div>
       </div>
     </div>
-  );
+  </section>;
 }
-

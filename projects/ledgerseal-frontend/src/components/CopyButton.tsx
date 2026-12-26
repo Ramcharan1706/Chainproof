@@ -34,6 +34,8 @@ export default function CopyButton({ text, label, className = '', size = 'md' }:
 
   return (
     <button
+      type="button"
+      aria-label={copied ? "Copied" : label || "Copy to clipboard"}
       onClick={handleCopy}
       className={`hover:bg-white/10 rounded-lg transition-colors flex-shrink-0 ${sizeClasses[size]} ${className}`}
       title={label || 'Copy to clipboard'}

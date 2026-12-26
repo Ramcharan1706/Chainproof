@@ -6,7 +6,7 @@ import { BlockchainService, follows, registrationNote, transferNote } from '../b
 import { HttpError } from '../utils/errors';
 
 export class VerificationService {
-  static async verify(evidenceId: string, fileBuffer: Buffer, metadata: {name: string; size: number}): Promise<VerificationResult> {
+  static async verify(evidenceId: string, fileBuffer: Buffer, metadata: {name: string; size: number}, actor?: string): Promise<VerificationResult> {
     const evidence = await EvidenceService.getEvidence(evidenceId);
     if (!evidence) throw new HttpError(404, 'Evidence not found');
     if (!fileBuffer) throw new HttpError(400, 'Evidence file required');
@@ -33,8 +33,8 @@ export class VerificationService {
       metadata: metadataMatch, chain,
       trust_score: VerificationEngine.calculateTrustScore(integrity, chain, metadataMatch)
     };
-    await db.run('INSERT INTO verifications (evidence_id,trust_score,result,timestamp,proof_version) VALUES ($1,$2,$3,$4,2)',
-      [evidenceId, result.trust_score, JSON.stringify({...result, proof_version: 2}), Math.floor(Date.now()/1000)]);
+    await db.run('INSERT INTO verifications (evidence_id,trust_score,result,timestamp,proof_version,actor) VALUES ($1,$2,$3,$4,2,$5)',
+      [evidenceId, result.trust_score, JSON.stringify({...result, proof_version: 2}), Math.floor(Date.now()/1000), actor || null]);
     return result;
   }
 }

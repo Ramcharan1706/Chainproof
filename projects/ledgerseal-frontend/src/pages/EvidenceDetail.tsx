@@ -1,53 +1,28 @@
-import { useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { evidenceAPI } from '../services/api';
-
-interface Evidence {
-  id: string;
-  file_hash: string;
-  secondary_hash: string;
-  owner: string;
-  txn_id: string;
-  metadata: string;
-  proof_version: number;
-}
-
-export default function EvidenceDetail() {
-  const { id } = useParams<{ id: string }>();
-
-  const { data: evidence, isLoading } = useQuery<Evidence>({
-    queryKey: ['evidence', id],
-    queryFn: () => evidenceAPI.get(id!),
-    enabled: !!id,
-  });
-
-  if (isLoading) return (
-    <div className="min-h-screen flex items-center justify-center">
-      <div className="animate-pulse space-y-4">
-        <div className="h-8 bg-white/10 rounded-lg w-64 mx-auto"></div>
-        <div className="grid grid-cols-2 gap-4 max-w-2xl mx-auto">
-          <div className="h-24 bg-white/10 rounded-lg"></div>
-          <div className="h-24 bg-white/10 rounded-lg"></div>
-        </div>
-      </div>
+import { Link,useParams,useOutletContext } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeftIcon,DocumentTextIcon,MagnifyingGlassIcon, ArrowsRightLeftIcon, ClockIcon } from '@heroicons/react/24/outline'
+import { useWalletSession } from '../auth/WalletSession'
+import { evidenceAPI } from '../services/api'
+import { dateLabel,evidenceName,PageHeader,Panel,Value,LoadingState,ErrorState } from '../components/ui/Primitives'
+import { EvidenceRecord,ProofStatus } from '../components/ui/EvidenceRegistry'
+export default function EvidenceDetail(){
+  const {id}=useParams()
+  const {identity}=useWalletSession()
+  const canRegister=useOutletContext<{canRegister?:boolean}|null>()?.canRegister!==false
+  const {data:record,isLoading,isError,refetch}=useQuery<EvidenceRecord>({queryKey:['evidence',id],queryFn:()=>evidenceAPI.get(id!),enabled:!!id})
+  if(isLoading)return <LoadingState label="Loading evidence details…"/>
+  if(isError||!record)return <section className="page"><PageHeader title="Evidence details"/><ErrorState message="This evidence record could not be loaded or is not accessible to your wallet." retry={()=>void refetch()}/><Link className="btn-outline self-start" to="/history">Back to registry</Link></section>
+  let metadata:Record<string,unknown>={}
+  try{const value=JSON.parse(record.metadata);if(value&&typeof value==='object'&&!Array.isArray(value))metadata=value}catch{}
+  const canTransfer=canRegister&&record.owner===identity?.address&&record.proof_version===2
+  return <section className="page">
+    <Link to="/history" className="text-link flex items-center gap-2 self-start"><ArrowLeftIcon className="w-4 h-4"/>Evidence registry</Link>
+    <PageHeader title={evidenceName(record.metadata)} description="Evidence detail and registration proof." actions={<ProofStatus record={record}/>}/>
+    <div className="grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-4">
+      <Panel title="Evidence identity"><div className="space-y-4"><Value label="Evidence ID" value={record.id}/><Value label="SHA-256 fingerprint" value={record.file_hash}/><Value label="BLAKE2b fingerprint" value={record.secondary_hash}/></div></Panel>
+      <Panel title="Registration"><div className="space-y-4"><div><p className="hint">Registered</p><p className="font-semibold mt-1">{dateLabel(record.timestamp)}</p></div><Value label="Current owner" value={record.owner}/><Value label="Registration transaction" value={record.txn_id}/>{record.last_txn_id&&record.last_txn_id!==record.txn_id&&<Value label="Latest custody transaction" value={record.last_txn_id}/>}</div></Panel>
     </div>
-  );
-  if (!evidence) return <div className="text-center py-12">Evidence not found</div>;
-
-  return (
-    <div className="space-y-6">
-      <h1 className="text-3xl font-bold break-all">Evidence {evidence.id}</h1>
-      <p>{evidence.proof_version === 2 ? "Registration proof recorded" : "Legacy record: blockchain proof not established"}</p>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <p>SHA256: {evidence.file_hash}</p>
-          <p>Secondary: {evidence.secondary_hash}</p>
-          <p>Owner: {evidence.owner}</p>
-          <p>Txn: {evidence.txn_id}</p>
-        </div>
-        <pre className="whitespace-pre-wrap break-all">{evidence.metadata}</pre>
-      </div>
-    </div>
-  );
+    <Panel title="Recorded metadata" description="Metadata is informational and is not a standalone integrity verdict."><dl className="grid sm:grid-cols-2 gap-3">{Object.entries(metadata).length?Object.entries(metadata).map(([key,value])=><div key={key} className="value-block block"><dt className="hint capitalize">{key}</dt><dd className="mt-1 text-sm break-words">{typeof value==='object'?JSON.stringify(value):String(value)}</dd></div>):<div className="hint">No readable metadata recorded.</div>}</dl></Panel>
+    <Panel title="Next actions"><div className="flex flex-wrap gap-3"><Link className="btn-primary" to={'/verify?id='+encodeURIComponent(record.id)}><MagnifyingGlassIcon className="w-5 h-5"/>Verify file</Link><Link className="btn-outline" to={'/chain?id='+encodeURIComponent(record.id)}><ClockIcon className="w-5 h-5"/>View custody</Link><Link className="btn-outline" to={'/certificate/'+encodeURIComponent(record.id)}><DocumentTextIcon className="w-5 h-5"/>Generate certificate</Link>{canTransfer&&<Link className="btn-outline" to={'/transfer?id='+encodeURIComponent(record.id)}><ArrowsRightLeftIcon className="w-5 h-5"/>Transfer custody</Link>}</div></Panel>
+  </section>
 }
-

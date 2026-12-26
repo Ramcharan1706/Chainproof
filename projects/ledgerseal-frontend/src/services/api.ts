@@ -1,6 +1,7 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
+const API_BASE_URL = '/api'; // Cookie-based authentication requires same-origin API requests.
 
 const throwIfNotOk = async (response: Response) => {
+  if (response.status === 401) window.dispatchEvent(new Event('chainproof:session-expired'));
   if (!response.ok) {
     const text = await response.text();
     let errorMsg = `HTTP error ${response.status}`;
@@ -8,7 +9,7 @@ const throwIfNotOk = async (response: Response) => {
       const json = JSON.parse(text);
       errorMsg = json.error || errorMsg;
     } catch {
-      errorMsg = text || errorMsg;
+      errorMsg = text && !text.trim().startsWith('<') ? text.slice(0,500) : errorMsg;
     }
     throw new Error(errorMsg);
   }
@@ -19,13 +20,13 @@ export const evidenceAPI = {
   getEvidence: (id: string) => ({
     queryKey: ['evidence', id],
     queryFn: async () => {
-      const response = await fetch(`${API_BASE_URL}/evidence/${id}`);
+      const response = await fetch(`${API_BASE_URL}/evidence/${encodeURIComponent(id)}`);
       await throwIfNotOk(response);
       return response.json();
     },
   }),
   get: async (id: string) => {
-    const response = await fetch(`${API_BASE_URL}/evidence/${id}`);
+    const response = await fetch(`${API_BASE_URL}/evidence/${encodeURIComponent(id)}`);
     await throwIfNotOk(response);
     return response.json();
   },
@@ -35,7 +36,7 @@ export const evidenceAPI = {
     return response.json();
   },
   history: async (id: string) => {
-    const response = await fetch(`${API_BASE_URL}/evidence/${id}/history`);
+    const response = await fetch(`${API_BASE_URL}/evidence/${encodeURIComponent(id)}/history`);
     await throwIfNotOk(response);
     return response.json();
   },
@@ -53,7 +54,7 @@ export const evidenceAPI = {
     return response.json();
   },
   transfer: async (id: string, newOwner: string, txnId: string) => {
-    const response = await fetch(`${API_BASE_URL}/evidence/${id}/transfer`, {
+    const response = await fetch(`${API_BASE_URL}/evidence/${encodeURIComponent(id)}/transfer`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ newOwner, txnId }),
@@ -62,7 +63,7 @@ export const evidenceAPI = {
     return response.json();
   },
   certificate: async (id: string) => {
-    const response = await fetch(`${API_BASE_URL}/evidence/${id}/certificate`);
+    const response = await fetch(`${API_BASE_URL}/evidence/${encodeURIComponent(id)}/certificate`);
     await throwIfNotOk(response);
     return response.arrayBuffer();
   },

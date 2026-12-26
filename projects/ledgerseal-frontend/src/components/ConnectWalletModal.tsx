@@ -1,131 +1,55 @@
-import { XMarkIcon, ArrowLeftOnRectangleIcon } from '@heroicons/react/24/outline'
-import Account from './Account'
-
+import { ArrowLeftOnRectangleIcon, XMarkIcon, WalletIcon } from '@heroicons/react/24/outline'
 import { useWallet } from '@txnlab/use-wallet-react'
-import { useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { ellipseAddress } from '../utils/ellipseAddress'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import CopyButton from './CopyButton'
+import { getAlgodConfigFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
 
-interface ConnectWalletModalProps {
-  isOpen: boolean
-  onClose: () => void
-}
-
-export default function ConnectWalletModal({ isOpen, onClose }: ConnectWalletModalProps) {
+export default function ConnectWalletModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const { wallets, activeAddress } = useWallet()
-
-  const activeWallet = wallets?.find((w) => w.isActive)
-
-  // Handle keyboard navigation
+  const activeWallet = wallets?.find(w => w.isActive)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const dialog = useRef<HTMLDialogElement>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && isOpen) {
-        onClose()
-      }
-    }
-
-    if (isOpen) {
-      document.addEventListener('keydown', handleKeyDown)
-      document.body.style.overflow = 'hidden'
-    }
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown)
-      document.body.style.overflow = 'unset'
-    }
-  }, [isOpen, onClose])
-
-  const handleDisconnect = async () => {
-    if (activeWallet) {
-      await activeWallet.disconnect()
-      onClose()
-    }
+    const el = dialog.current
+    if (!el || !isOpen || pending) return
+    el.showModal()
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { el.close(); document.body.style.overflow = previous }
+  }, [isOpen, pending])
+  useEffect(() => { if (isOpen) setError('') }, [isOpen])
+  async function run(action: () => Promise<unknown>) {
+    setError('')
+    setPending(true)
+    // Close the native dialog immediately so a wallet's own QR modal can receive input.
+    dialog.current?.close()
+    try { await action(); closeRef.current() }
+    catch (e) { setError((e as Error).message || 'Unable to connect wallet. Please retry.') }
+    finally { setPending(false) }
   }
-
   if (!isOpen) return null
-
-  return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="wallet-modal-title"
-        >
-          <motion.div
-            initial={{ scale: 0.9, opacity: 0, y: 20 }}
-            animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.9, opacity: 0, y: 20 }}
-            transition={{ duration: 0.3, ease: "easeOut" }}
-            className="glass-card max-w-md w-full mx-4 p-8"
-            role="document"
-          >
-            <div className="flex items-center justify-between mb-8">
-              <h2 id="wallet-modal-title" className="text-2xl font-bold text-white">Wallet</h2>
-              <button
-                onClick={onClose}
-                className="p-2 hover:bg-white/10 rounded-lg transition-colors"
-                aria-label="Close wallet modal"
-              >
-                <XMarkIcon className="w-6 h-6 text-white/60" />
-              </button>
-            </div>
-
-            {activeAddress ? (
-              <div className="space-y-6">
-
-                <div>
-                  <p className="text-sm text-white/60 font-medium uppercase tracking-widest mb-3">Connected Wallet</p>
-                  <Account />
-                </div>
-
-
-                <button
-                  onClick={handleDisconnect}
-                  className="btn-outline w-full flex items-center justify-center gap-2"
-                >
-                  <ArrowLeftOnRectangleIcon className="w-5 h-5" />
-                  Disconnect Wallet
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {wallets?.map((wallet) => (
-                  <button
-                    key={wallet.id}
-                    onClick={async () => {
-                      await wallet.connect()
-                      onClose()
-                    }}
-                    className="w-full p-4 flex items-center gap-3 bg-white/5 border border-white/20 hover:bg-white/10 hover:border-white/40 rounded-xl transition-all duration-300 group"
-                  >
-                    {wallet.metadata.icon && (
-                      <img
-                        src={wallet.metadata.icon}
-                        alt={wallet.metadata.name}
-                        className="w-6 h-6 object-contain"
-                      />
-                    )}
-                    <span className="text-white font-medium">{wallet.metadata.name}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <button
-              onClick={onClose}
-              className="w-full mt-6 p-3 text-white/70 hover:text-white hover:bg-white/5 rounded-lg transition-colors"
-            >
-              Cancel
-            </button>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  )
+  return createPortal(
+    <dialog ref={dialog} aria-labelledby="wallet-modal-title" onCancel={e => { e.preventDefault(); onClose() }} className="w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto bg-[#111a26] text-slate-100 border border-slate-600 rounded-2xl p-5 sm:p-6 backdrop:bg-black/70">
+      <div className="flex items-center justify-between gap-3 mb-5">
+        <h2 id="wallet-modal-title" className="text-xl font-semibold tracking-tight">{activeAddress ? 'Connected wallet' : 'Connect wallet'}</h2>
+        <button type="button" className="icon-button" onClick={onClose} aria-label="Close wallet dialog"><XMarkIcon className="w-5 h-5" /></button>
+      </div>
+      <p className="muted text-sm mb-4">Connect an Algorand wallet configured for {getAlgodConfigFromViteEnvironment().network}.</p>
+      {error && <p role="alert" className="error-panel mb-4">{error}</p>}
+      {activeAddress ? <div className="space-y-4">
+        <div className="flex gap-2 items-center p-3 bg-slate-950/40 rounded-lg border border-slate-700"><code className="text-xs break-all flex-1 min-w-0">{activeAddress}</code><CopyButton text={activeAddress} label="Copy wallet address" /></div>
+        <button className="btn-outline w-full" disabled={!activeWallet || pending} onClick={() => { if (activeWallet) void run(() => activeWallet.disconnect()) }}><ArrowLeftOnRectangleIcon className="w-5 h-5" /> Disconnect wallet</button>
+      </div> : <div className="space-y-2">
+        {wallets?.map(wallet => <button disabled={pending} key={wallet.id} onClick={() => void run(() => wallet.connect())} className="w-full flex items-center gap-3 p-4 rounded-xl text-left border border-slate-700 bg-[#0b121c] hover:bg-slate-700/50">
+          {wallet.metadata.icon ? <img src={wallet.metadata.icon} alt="" className="w-7 h-7 object-contain" /> : <WalletIcon className="w-6 h-6" />}
+          <span className="font-medium flex-1">{wallet.metadata.name}</span><span className="text-teal-300 text-xs">Connect</span>
+        </button>)}
+        {!wallets?.length && <p className="muted">No wallet providers are configured.</p>}
+      </div>}
+      <button className="btn-outline w-full mt-5" onClick={onClose}>Close</button>
+    </dialog>, document.body)
 }

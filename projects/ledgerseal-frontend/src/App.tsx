@@ -1,7 +1,8 @@
 import { SupportedWallet, WalletId, WalletManager, WalletProvider } from '@txnlab/use-wallet-react'
 import { SnackbarProvider } from 'notistack'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Link } from 'react-router-dom'
 import Layout from './components/ui/Layout'
+import { WalletSessionProvider } from './auth/WalletSession'
 import Dashboard from './pages/Dashboard'
 import Upload from './pages/Upload'
 import Verify from './pages/Verify'
@@ -76,10 +77,11 @@ export default function App() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-purple-900/10 to-slate-900">
-          <div className="text-white text-xl animate-pulse">Loading LedgerSeal...</div>
+          <div className="text-white text-xl animate-pulse">Loading ChainProof…</div>
         </div>}>
           <SnackbarProvider maxSnack={3}>
             <WalletProvider manager={walletManager}>
+              <WalletSessionProvider>
               <BrowserRouter>
                 <Routes>
 <Route path="/" element={<Layout />}>
@@ -89,15 +91,16 @@ export default function App() {
   <Route path="chain" element={<ChainOfCustody />} />
   <Route path="detail/:id" element={<EvidenceDetail />} />
   <Route path="transfer" element={<TransferOwnership />} />
-  <Route path="certificate" element={<Certificate />} />
-  <Route path="history" element={<EvidenceHistory />} />
+    <Route path="history" element={<EvidenceHistory />} />
 <Route path="logs" element={<VerificationLogs />} />
   <Route path="tamper" element={<TamperSim />} />
   <Route path="settings" element={<Settings />} />
   <Route path="certificate/:id?" element={<Certificate />} />
+  <Route path="*" element={<div className="glass-card p-6 space-y-3"><h1 className="page-heading">Page not found</h1><p className="muted">This page is no longer available.</p><Link to="/" className="btn-primary">Back to dashboard</Link></div>} />
 </Route>
                 </Routes>
               </BrowserRouter>
+            </WalletSessionProvider>
             </WalletProvider>
           </SnackbarProvider>
         </Suspense>

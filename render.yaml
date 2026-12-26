@@ -18,5 +18,5 @@ services:
         value: https://testnet-idx.algonode.cloud
       - key: TRUST_PROXY
         value: "1"
-      - key: APP_ACCESS_PASSWORD
-        generateValue: true
+      - key: ALGOD_SERVER
+        value: https://testnet-api.algonode.cloud
