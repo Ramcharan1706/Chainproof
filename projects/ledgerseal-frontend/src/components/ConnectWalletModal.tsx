@@ -1,13 +1,12 @@
-import { ArrowLeftOnRectangleIcon, XMarkIcon, WalletIcon } from '@heroicons/react/24/outline'
+import { XMarkIcon, WalletIcon } from '@heroicons/react/24/outline'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import CopyButton from './CopyButton'
+import Account from './Account'
 import { getAlgodConfigFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
 
 export default function ConnectWalletModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const { wallets, activeAddress } = useWallet()
-  const activeWallet = wallets?.find(w => w.isActive)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
@@ -41,8 +40,7 @@ export default function ConnectWalletModal({ isOpen, onClose }: { isOpen: boolea
       <p className="muted text-sm mb-4">Connect an Algorand wallet configured for {getAlgodConfigFromViteEnvironment().network}.</p>
       {error && <p role="alert" className="error-panel mb-4">{error}</p>}
       {activeAddress ? <div className="space-y-4">
-        <div className="flex gap-2 items-center p-3 bg-slate-950/40 rounded-lg border border-slate-700"><code className="text-xs break-all flex-1 min-w-0">{activeAddress}</code><CopyButton text={activeAddress} label="Copy wallet address" /></div>
-        <button className="btn-outline w-full" disabled={!activeWallet || pending} onClick={() => { if (activeWallet) void run(() => activeWallet.disconnect()) }}><ArrowLeftOnRectangleIcon className="w-5 h-5" /> Disconnect wallet</button>
+        <Account />
       </div> : <div className="space-y-2">
         {wallets?.map(wallet => <button disabled={pending} key={wallet.id} onClick={() => void run(() => wallet.connect())} className="w-full flex items-center gap-3 p-4 rounded-xl text-left border border-slate-700 bg-[#0b121c] hover:bg-slate-700/50">
           {wallet.metadata.icon ? <img src={wallet.metadata.icon} alt="" className="w-7 h-7 object-contain" /> : <WalletIcon className="w-6 h-6" />}
