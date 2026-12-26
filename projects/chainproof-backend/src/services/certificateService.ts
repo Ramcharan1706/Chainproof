@@ -8,7 +8,7 @@ export async function generateCertificate(evidenceId: string) {
 
   const db = await initDB();
   const latestVerification = await db.get(
-    `SELECT * FROM verifications WHERE evidence_id = ? AND json_valid(result) AND json_extract(result, '$.proof_version') = 2 ORDER BY timestamp DESC LIMIT 1`,
+    `SELECT * FROM verifications WHERE evidence_id = $1 AND proof_version = 2 ORDER BY timestamp DESC LIMIT 1`,
     [evidenceId]
   );
   const trustScore = latestVerification?.trust_score ?? 'Not verified';

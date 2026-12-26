@@ -65,4 +65,4 @@ async function start() {
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
 }
-start().catch(error => { console.error(error); process.exit(1); });
+start().catch(error => { console.error("Database startup failed:", error instanceof Error ? error.message : "Unknown error"); process.exit(1); });

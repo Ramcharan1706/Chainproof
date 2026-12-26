@@ -1,6 +1,6 @@
 # ChainProof — Algorand TestNet evidence proof demo
 
-ChainProof records a file fingerprint and metadata digest in a wallet-signed, confirmed Algorand TestNet transaction. It keeps a local evidence catalog and custody history, rechecks recorded chain proofs and file hashes, and generates a PDF snapshot. It does **not** establish the provenance or truth of a file, store original evidence, or provide a legally certified chain of custody. Do not use it with real forensic, private, or sensitive evidence.
+ChainProof records a file fingerprint and metadata digest in a wallet-signed, confirmed Algorand TestNet transaction. It keeps a Neon PostgreSQL evidence catalog and custody history, rechecks recorded chain proofs and file hashes, and generates a PDF snapshot. It does **not** establish the provenance or truth of a file, store original evidence, or provide a legally certified chain of custody. Do not use it with real forensic, private, or sensitive evidence.
 
 ## What works
 
@@ -15,7 +15,7 @@ The Python/AlgoKit contract is an **experimental, unused prototype**. The applic
 
 ## Local development
 
-Node 22 LTS and npm are recommended. Python/AlgoKit are not needed for the web app.
+Node 22 LTS and npm are recommended. Python/AlgoKit are not needed for the web app. Create a Neon development database (or local PostgreSQL), copy `projects/chainproof-backend/.env.example` to `.env` in that directory, and set `DATABASE_URL` before starting. The backend initializes the tables.
 
 ```sh
 npm ci --prefix projects/chainproof-backend
@@ -31,12 +31,15 @@ The frontend proxies /api to the backend locally. In a hosted build, the backend
 
 ## Deploy and maintain (Render)
 
-1. Apply the changes to your GitHub repository. In Render, choose **New → Blueprint**, connect the repository, and select the branch with `render.yaml`.
-2. Review the paid Starter web service and persistent disk. Render builds both packages and serves the UI and API at a single HTTPS URL. Health checks use /health; with the CI workflow enabled, subsequent deploys wait for checks.
-3. In service Environment settings, retrieve the generated APP_ACCESS_PASSWORD; sign in with username **chainproof** and that password. Do not share the secret publicly. This shared gate is for an invited demo only; it does not replace individual accounts or RBAC.
-4. Test with a TestNet wallet. Register a harmless file, verify it, transfer to a second wallet, and verify the chain again. Check /health and service logs.
+1. Create a [Neon](https://console.neon.tech/) project and database. Choose an available region close to the Render service. In **Connect**, enable connection pooling and copy the PostgreSQL URL. Use a separate database or branch for development/testing.
+2. Apply the changes to your GitHub repository. In Render, choose **New → Blueprint**, connect the repository, and select the branch with `render.yaml`.
+3. Enter the Neon connection URL as `DATABASE_URL` when Render prompts. Review the web service plan. No Render persistent disk or Render-hosted Postgres is required. Render builds both packages and serves the UI and API at a single HTTPS URL. Health checks use /health.
+4. In service Environment settings, retrieve the generated APP_ACCESS_PASSWORD; sign in with username **chainproof** and that password. Do not share either secret publicly. This shared gate is for an invited demo only; it does not replace individual accounts or RBAC.
+5. Test with a TestNet wallet. Register a harmless file, verify it, transfer to a second wallet, and verify the chain again. Check /health and service logs.
 
-The SQLite database is stored at /var/data/chainproof.db on the persistent disk. Keep one instance; do not scale horizontally with this design. Free/ephemeral hosting is inappropriate for persistent evidence records. Back up SQLite using its online backup API or the sqlite3 .backup command; never copy only the live DB file while WAL writes are in flight. Test restore in an isolated service. Backups contain metadata and must be access-controlled and encrypted. The disk does not itself replace an independent backup.
+For manual setup, use language Node, blank Root Directory, and the build/start commands in `render.yaml`. Render's local filesystem is no longer where database records live. Remove DB_PATH and any obsolete disk only after backing up authorized historical data.
+
+Use the pooled Neon URL for runtime connections. The backend verifies production TLS certificates and hostnames; never disable TLS. The database must permit initial table/index creation. The app creates a small connection pool and explicitly checks PostgreSQL for health. For backup/restore use Neon's supported tools, a protected independent backup, and tested restores in a separate database. Neon does not make forensic records immutable or replace authorization and audit controls.
 
 Run the checks before deploying:
 
@@ -63,10 +66,11 @@ See [audit and improvement roadmap](docs/AUDIT.md) for limitations and remaining
 
 ## Legacy database
 
-The previously committed database is intentionally removed from source control. Preserve any authorized historical database outside Git before upgrading; use a copy, never overwrite the only record. Schema initialization preserves existing rows but labels them unproven (proof_version 0); old fabricated verification results are excluded from the new logs. Previously recorded evidence cannot be retroactively claimed valid. Reassess imported data independently. Removal from HEAD does not remove the database from Git history.
+The previously committed database is intentionally removed from source control. Preserve any authorized historical database outside Git before upgrading; use a copy, never overwrite the only record. The new PostgreSQL database starts empty unless you separately migrate records. SQLite files are not imported automatically. Preserve any authorized historical database outside Git; do not delete an old Render disk containing data before a migration and comparison. Unvalidated legacy rows must retain proof_version 0 and old fabricated verification results must stay excluded from new logs. Previously recorded evidence cannot be retroactively claimed valid. Removal from HEAD does not remove the database from Git history.
 
 ## References
 
 - https://render.com/docs/blueprint-spec
-- https://render.com/docs/disks
+- https://neon.com/docs/connect/connection-pooling
+- https://neon.com/docs/connect/connect-securely
 - https://dev.algorand.co/reference/rest-api/indexer/operations/lookuptransaction/

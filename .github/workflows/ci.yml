@@ -8,6 +8,20 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: chainproof
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: chainproof_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chainproof -d chainproof_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,5 +33,7 @@ jobs:
             projects/ledgerseal-frontend/package-lock.json
       - run: npm ci --prefix projects/chainproof-backend
       - run: npm test --prefix projects/chainproof-backend
+        env:
+          TEST_DATABASE_URL: postgresql://chainproof:local-ci-only@localhost:5432/chainproof_test
       - run: npm ci --prefix projects/ledgerseal-frontend
       - run: npm run build --prefix projects/ledgerseal-frontend

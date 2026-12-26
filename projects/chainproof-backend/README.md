@@ -1,73 +1,25 @@
-# ChainProof Backend - Transaction Verification Mode ✅
+# ChainProof API (Neon PostgreSQL + Algorand TestNet)
 
-**NO BACKEND_MNEMONIC REQUIRED** - Frontend sends transactions, backend verifies.
+Demo API for recording verified wallet transactions and evidence fingerprints. No backend wallet mnemonic is required. Do not store real forensic evidence or secrets in this demo.
 
-## Setup
+## Development
 
-```bash
-npm install
-docker run -d -p 4001:4001 algorand/algod:latest  # Local TestNet node
+- Node 22 LTS recommended.
+- Create a Neon database and copy its pooled connection URL.
+- Copy .env.example to .env, set DATABASE_URL, and keep .env private.
+
+```sh
+npm ci
 npm run dev
+npm test
 ```
 
-**Config (.env optional):**
-```
-ALGOD_SERVER=http://localhost:4001
-ALGOD_TOKEN=
-```
+The API initializes PostgreSQL tables on startup. Local tests use embedded PostgreSQL with mocked blockchain lookups; CI supplies a dedicated PostgreSQL test service. Never run tests against a production database.
 
-## New Flow (Frontend)
+## Deployment
 
-1. **Frontend computes** SHA256 hash of file
-2. **Send txn**: 1 ALGO self-payment, `note = \`ledgerseal:register:${hash}\``
-3. **Wait confirmed**
-4. **POST** `/api/evidence/register` multipart:
-   ```
-   file: <fileBuffer>
-   txnId: <txn.txId>
-   owner: <wallet.address>
-   metadata: <JSON.stringify(metadata)>
-   ```
+Deploy the repository-root render.yaml Blueprint and set DATABASE_URL when prompted. Use a pooled URL with `sslmode=verify-full&channel_binding=require`. No Render persistent disk is needed. Configure a strong APP_ACCESS_PASSWORD; production username is chainproof.
 
-Backend verifies txn matches hash/sender/amount/note → stores.
+See the repository README for the current API and deployment instructions. The app records transaction notes, not Algorand Standard Assets or on-chain application state; the user signs zero-ALGO TestNet proofs (network fee only). All registration and transfer transactions are checked independently. A supplied original file is required for verification.
 
-**Transfer**: Similar, note=`ledgerseal:transfer:${hash}`, POST `/api/evidence/:id/transfer {txnId, newOwner}`
-
-## API Endpoints
-
-| Method | Endpoint | Body | Description |
-|--------|----------|------|-------------|
-| GET | `/api/evidence` | - | List evidence |
-| GET | `/api/evidence/:id` | - | Get evidence |
-| POST | `/api/evidence/register` | `file`, `txnId`, `owner`, `metadata` | **Register + Verify** |
-| POST | `/api/evidence/verify` | `id`, `file?`, `metadata?` | Tamper detection |
-| GET | `/api/evidence/:id/certificate` | - | PDF Certificate |
-| POST | `/api/evidence/:id/transfer` | `txnId`, `newOwner` | Transfer ownership |
-| GET | `/api/evidence/:id/history` | - | Chain of custody |
-| GET | `/api/evidence/logs` | - | Verification logs |
-
-## Error Handling
-
-- Global `unhandledRejection` / `uncaughtException`
-- Express error middleware
-- Graceful JSON errors, no crashes
-
-## Local Testing
-
-```bash
-# Backend
-npm run dev
-
-# Frontend sends txn first (via Pera/TxnLab), then curl
-curl -X POST http://localhost:3001/api/evidence/register \
-  -F "file=@document.pdf" \
-  -F "txnId=ABC123..." \
-  -F "owner=GABCX..." \
-  -F "metadata={\"type\":\"contract\"}"
-```
-
-**DB**: `./chainproof.db` (SQLite)
-
-🚀 Ready for production!
-
-
+Legacy SQLite databases are not automatically imported. Preserve authorized historical data before retiring an existing disk.

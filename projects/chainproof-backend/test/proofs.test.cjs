@@ -1,13 +1,16 @@
-const {test, after} = require('node:test');
+const {test, before, after} = require('node:test');
 const assert = require('node:assert/strict');
 const algosdk = require('algosdk');
-process.env.DB_PATH = ':memory:';
+process.env.NODE_ENV = 'test';
+// No production credentials are used by default. CI supplies a dedicated local test DB.
+if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+else delete process.env.DATABASE_URL;
 const {BlockchainService, registrationNote, transferNote, matchesProof} = require('../dist/blockchain/algorandService');
 const {EvidenceService} = require('../dist/services/evidenceService');
 const {TransferService} = require('../dist/services/transferService');
 const {VerificationService} = require('../dist/services/verificationService');
 const {computeHashes,hashMetadata} = require('../dist/utils/hash');
-const {initDB} = require('../dist/config/db');
+const {initDB,useTestDatabase} = require('../dist/config/db');
 const alice = algosdk.generateAccount().addr;
 const bob = algosdk.generateAccount().addr;
 const carol = algosdk.generateAccount().addr;
@@ -20,6 +23,12 @@ const hash = computeHashes(file).sha256;
 function pay(id, sender, receiver, note, round) {
   return {id, sender, 'confirmed-round':round,'intra-round-offset':0,'round-time':1700000000+round,'tx-type':'pay','payment-transaction':{receiver,amount:0},note:Buffer.from(note).toString('base64')};
 }
+before(async () => {
+  if (process.env.TEST_DATABASE_URL) { await initDB(); return; }
+  const {PGlite} = require('@electric-sql/pglite');
+  const pg = new PGlite();
+  await useTestDatabase(pg, () => pg.close());
+});
 after(async () => (await initDB()).close());
 test('proof matcher and full custody lifecycle reject invalid records', async () => {
   const reg = txid('A'), transfer = txid('B'), rival = txid('C'), next = txid('D');

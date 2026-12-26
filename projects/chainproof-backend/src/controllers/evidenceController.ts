@@ -24,10 +24,10 @@ export const listEvidence = wrap(async (_,res) => {
 });
 export const getEvidenceHistory = wrap(async (req,res) => {
   if (!await EvidenceService.getEvidence(req.params.id)) throw new HttpError(404,'Evidence not found');
-  res.json(await (await initDB()).all('SELECT * FROM custody WHERE evidence_id = ? ORDER BY id',req.params.id));
+  res.json(await (await initDB()).all('SELECT * FROM custody WHERE evidence_id = $1 ORDER BY id',[req.params.id]));
 });
 export const getVerificationLogs = wrap(async (_,res) => {
-  res.json(await (await initDB()).all("SELECT * FROM verifications WHERE json_valid(result) AND json_extract(result, '$.proof_version') = 2 ORDER BY timestamp DESC LIMIT 500"));
+  res.json(await (await initDB()).all("SELECT * FROM verifications WHERE proof_version = 2 ORDER BY timestamp DESC LIMIT 500"));
 });
 export const getCertificate = wrap(async (req,res) => {
   if (!await EvidenceService.getEvidence(req.params.id)) throw new HttpError(404,'Evidence not found');

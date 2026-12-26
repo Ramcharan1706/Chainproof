@@ -9,7 +9,7 @@ export class TransferService {
     const db = await initDB();
     const evidence = await EvidenceService.getEvidence(evidenceId);
     if (!evidence) throw new HttpError(404, 'Evidence not found');
-    const existing = await db.get('SELECT * FROM custody WHERE txn_id = ?', txnId);
+    const existing = await db.get('SELECT * FROM custody WHERE txn_id = $1', [txnId]);
     if (existing) {
       if (existing.evidence_id === evidenceId && existing.to_owner === newOwner) return;
       throw new HttpError(409, 'Transaction already used');
@@ -19,12 +19,22 @@ export class TransferService {
     const proof = await BlockchainService.prove(txnId, evidence.owner, newOwner, transferNote(evidence.file_hash, evidence.last_txn_id));
     const previous = await BlockchainService.lookup(evidence.last_txn_id);
     if (!proof || !previous || !follows(previous, proof)) throw new HttpError(409, 'Transfer proof not confirmed, invalid or out of order; retry with the same transaction ID');
-    // A conditional INSERT and trigger form one atomic SQLite statement; a concurrent transfer cannot overwrite the new owner.
+    // PostgreSQL locks the evidence row during UPDATE and rechecks the predicate
+    // after a concurrent writer. The CTE rolls back both changes on insert failure.
     const result = await db.run(
-      `INSERT INTO custody (evidence_id,from_owner,to_owner,txn_id,timestamp)
-       SELECT id,owner,?,?,? FROM evidence WHERE id=? AND owner=? AND last_txn_id=?`,
+      `WITH moved AS (
+        UPDATE evidence SET owner=$1, last_txn_id=$2
+        WHERE id=$4 AND owner=$5 AND last_txn_id=$6
+        RETURNING id
+      )
+      INSERT INTO custody (evidence_id,from_owner,to_owner,txn_id,timestamp)
+      SELECT id,$5,$1,$2,$3 FROM moved`,
       [newOwner, txnId, proof['round-time'], evidenceId, evidence.owner, evidence.last_txn_id]
     );
-    if (result.changes !== 1) throw new HttpError(409, 'Custody changed while confirming transfer');
+    if (result.changes !== 1) {
+      const saved = await db.get('SELECT * FROM custody WHERE txn_id = $1', [txnId]);
+      if (saved?.evidence_id === evidenceId && saved?.to_owner === newOwner) return;
+      throw new HttpError(409, 'Custody changed while confirming transfer');
+    }
   }
 }

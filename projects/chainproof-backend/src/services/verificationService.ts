@@ -13,7 +13,7 @@ export class VerificationService {
     const integrity = VerificationEngine.verifyHashes(fileBuffer, { sha256: evidence.file_hash, blake2b: evidence.secondary_hash });
     const metadataMatch = hashMetadata(metadata) === evidence.metadata_hash;
     const db = await initDB();
-    const custody = await db.all('SELECT * FROM custody WHERE evidence_id = ? ORDER BY id', evidenceId);
+    const custody = await db.all('SELECT * FROM custody WHERE evidence_id = $1 ORDER BY id', [evidenceId]);
     let chain = false;
     if (evidence.proof_version === 2) {
       let owner = evidence.registration_owner;
@@ -33,7 +33,7 @@ export class VerificationService {
       metadata: metadataMatch, chain,
       trust_score: VerificationEngine.calculateTrustScore(integrity, chain, metadataMatch)
     };
-    await db.run('INSERT INTO verifications (evidence_id,trust_score,result,timestamp) VALUES (?,?,?,?)',
+    await db.run('INSERT INTO verifications (evidence_id,trust_score,result,timestamp,proof_version) VALUES ($1,$2,$3,$4,2)',
       [evidenceId, result.trust_score, JSON.stringify({...result, proof_version: 2}), Math.floor(Date.now()/1000)]);
     return result;
   }

@@ -14,15 +14,15 @@ export class EvidenceService {
     const evidenceId = `ev_${hashes.sha256}`;
     await db.run(
       `INSERT INTO evidence (id,file_hash,secondary_hash,metadata_hash,metadata,owner,txn_id,timestamp,registration_owner,last_txn_id,proof_version)
-       VALUES (?,?,?,?,?,?,?,?,?,?,2) ON CONFLICT(file_hash) DO NOTHING`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,2) ON CONFLICT(file_hash) DO NOTHING`,
       [evidenceId, hashes.sha256, hashes.blake2b, metadataHash, JSON.stringify(metadata), owner, txnId, proof['round-time'], owner, txnId]
     );
-    const existing = await db.get('SELECT id, txn_id, proof_version FROM evidence WHERE file_hash = ?', hashes.sha256);
+    const existing = await db.get('SELECT id, txn_id, proof_version FROM evidence WHERE file_hash = $1', [hashes.sha256]);
     if (existing?.txn_id !== txnId || existing?.proof_version !== 2) throw new HttpError(409, 'This file already has a different registration. Legacy evidence requires review.');
     return { evidenceId: existing.id, hash: hashes.sha256, txnId };
   }
 
   static async getEvidence(evidenceId: string) {
-    return (await initDB()).get('SELECT * FROM evidence WHERE id = ?', evidenceId);
+    return (await initDB()).get('SELECT * FROM evidence WHERE id = $1', [evidenceId]);
   }
 }
