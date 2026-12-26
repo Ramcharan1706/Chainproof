@@ -1,4 +1,5 @@
 import algosdk from 'algosdk';
+import { nodeRequest, jsonObject } from './nodeProvider';
 
 export const validAddress = (value: unknown): value is string => typeof value === 'string' && algosdk.isValidAddress(value);
 export const validTxnId = (value: unknown): value is string => typeof value === 'string' && /^[A-Z2-7]{52}$/.test(value);
@@ -26,15 +27,10 @@ export const matchesProof = (txn: PaymentProof | undefined, id: string, from: st
 export class BlockchainService {
   static async lookup(id: string): Promise<PaymentProof | undefined> {
     if (!validTxnId(id)) return undefined;
-    const url = (process.env.INDEXER_SERVER || 'https://testnet-idx.algonode.cloud').replace(/\/$/, '');
-    const token = process.env.INDEXER_TOKEN;
-    const result = await fetch(`${url}/v2/transactions/${id}`, {
-      headers: token ? { 'X-Indexer-API-Token': token } : {},
-      signal: AbortSignal.timeout(8000)
-    });
-    if (result.status === 404) return undefined;
-    if (!result.ok) throw new Error('Blockchain indexer unavailable');
-    return ((await result.json()) as { transaction?: PaymentProof }).transaction;
+    const result=await nodeRequest('indexer','/v2/transactions/'+id,'transaction proof lookup');
+    if (result.status===404)return undefined;
+    const data=await jsonObject(result,'transaction proof');
+    return data.transaction as PaymentProof | undefined;
   }
 
   static async prove(id: string, from: string, to: string, note: string) {

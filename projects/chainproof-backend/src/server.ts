@@ -7,6 +7,7 @@ import { resolve, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import authRoutes, {configuredOrigin, requireWallet} from './auth/httpAuth';
 import evidenceRoutes from './routes/evidence';
+import chainRoutes from './routes/chain';
 import { initDB } from './config/db';
 import { HttpError } from './utils/errors';
 
@@ -31,6 +32,7 @@ app.use('/api', (req,res,next) => {
 app.use(express.json({limit:'32kb'}));
 app.use('/api/auth', authRoutes);
 app.use('/api/evidence', requireWallet, evidenceRoutes);
+app.use('/api/chain', requireWallet, chainRoutes);
 app.use('/api', (_,res) => res.status(404).json({error:'Not found'}));
 const frontend = resolve(process.env.FRONTEND_DIST || '../ledgerseal-frontend/dist');
 if (existsSync(join(frontend, 'index.html'))) {

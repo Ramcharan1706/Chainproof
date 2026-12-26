@@ -36,7 +36,7 @@ export default function Upload() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { activeAddress, isReady } = useWallet();
-  const { sendPayment, loading: paymentLoading } = useAlgoPayment();
+  const { sendPayment, ensureSubmitted, loading: paymentLoading } = useAlgoPayment();
   const { enqueueSnackbar } = useSnackbar();
   const queryClient = useQueryClient();
 
@@ -131,6 +131,7 @@ export default function Upload() {
       setIsProcessing(true);
       setError('');
 
+      await ensureSubmitted(txnId);
       const formData = new FormData();
       formData.append('file', file);
       formData.append('txnId', txnId);
@@ -152,7 +153,7 @@ export default function Upload() {
     } finally {
       setIsProcessing(false);
     }
-  }, [activeAddress, file, hash, txnId, enqueueSnackbar, queryClient]);
+  }, [activeAddress, file, hash, txnId, enqueueSnackbar, queryClient, ensureSubmitted]);
 
   const handleNext = useCallback(() => {
     switch (step) {
@@ -192,7 +193,7 @@ export default function Upload() {
           {file&&<><div className="value-block"><DocumentIcon className="w-8 h-8 text-sky-300"/><div className="min-w-0 flex-1"><p className="font-semibold break-words">{file.name}</p><p className="hint">{formatBytes(file.size)}</p></div><Status tone="success">Selected</Status></div>{previewUrl&&file.type.startsWith('image/')&&<img src={previewUrl} alt="Selected file preview" className="max-h-60 w-full object-contain rounded-lg bg-[#0b121c]"/>}<button className="btn-primary w-full" onClick={generateHash} disabled={busy}>{busy?'Generating fingerprint…':'Generate fingerprint'}</button></>}
         </div>}
         {step==='hash'&&<div className="space-y-4"><div className="notice notice-success flex gap-3"><CheckCircleIcon className="w-6 h-6"/><div><h3 className="font-semibold">SHA-256 fingerprint generated</h3><p className="text-sm mt-1">Review the selected file and fingerprint before signing.</p></div></div><Value label="SHA-256 fingerprint" value={hash}/><p className="hint">A zero-ALGO TestNet transaction records the proof. The network fee still applies.</p><div className="flex flex-wrap gap-3"><button disabled={busy} onClick={reset} className="btn-outline">Start over</button><button disabled={busy||!isReady||!activeAddress} onClick={handleNext} className="btn-primary flex-1">{busy?'Approve in wallet…':'Sign registration proof'}</button></div></div>}
-        {step==='payment'&&<div className="space-y-4"><div className="notice notice-warning"><p className="font-semibold">Proof signed</p><p className="text-sm mt-1">Save the record using the same transaction ID. If confirmation fails, retry this step without signing another transaction.</p></div><Value label="Transaction ID" value={txnId}/><button className="btn-primary w-full" disabled={busy||!activeAddress} onClick={handleNext}>{busy?'Saving evidence…':'Save evidence record'}</button></div>}
+        {step==='payment'&&<div className="space-y-4"><div className="notice notice-warning"><p className="font-semibold">Proof signed</p><p className="text-sm mt-1">Save the record using the same signed proof. If submission or confirmation is temporarily unavailable, retry this step without signing another transaction.</p></div><Value label="Transaction ID" value={txnId}/><button className="btn-primary w-full" disabled={busy||!activeAddress} onClick={handleNext}>{busy?'Saving evidence…':'Save evidence record'}</button></div>}
         {step==='success'&&<div className="space-y-5" role="status"><div className="notice notice-success flex gap-3"><CheckCircleIcon className="w-8 h-8"/><div><h3 className="font-semibold text-lg">Evidence registered</h3><p className="text-sm mt-1">Keep the original file and evidence ID for future verification.</p></div></div><Value label="Evidence ID" value={evidenceId}/><Value label="Registration transaction" value={txnId}/><div className="flex flex-wrap gap-3"><button className="btn-outline" onClick={reset}>Register another</button>{evidenceId&&<Link className="btn-primary" to={'/detail/'+encodeURIComponent(evidenceId)}>Open evidence record</Link>}</div></div>}
         {step==='error'&&<button className="btn-outline" onClick={reset}>Choose a different file</button>}
       </Panel>

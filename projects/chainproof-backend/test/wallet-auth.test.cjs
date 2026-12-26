@@ -16,8 +16,7 @@ const {computeHashes,hashMetadata}=require('../dist/utils/hash');
 const alice=algosdk.generateAccount(), bob=algosdk.generateAccount(), admin=algosdk.generateAccount();
 process.env.ADMIN_WALLETS=admin.addr;
 process.env.VERIFIER_WALLETS=bob.addr;
-WalletNetwork.lastRound=async()=>123456;
-WalletNetwork.isOriginalKey=async()=>true;
+WalletNetwork.inspect=async()=>({round:123456,originalKey:true});
 const origin=process.env.APP_ORIGIN;
 let server,base;
 before(async()=>{
@@ -48,6 +47,8 @@ test('wallet nonce signature verification, replay and expiry, public landing and
   assert.equal(unsigned.headers.get('www-authenticate'),null);
   assert.equal((await unsigned.json()).error,'Sign in with your Algorand wallet');
   assert.equal((await http('/api/auth/session')).body,null);
+  assert.equal((await http('/api/chain/params')).status,401);
+  assert.equal((await http('/api/chain/submit',{body:{signed:'invalid'}})).status,401);
   assert.equal((await http('/api/auth/challenge',{body:{address:alice.addr},requestOrigin:'https://other.example'})).status,403);
   const challenge=await WalletAuth.challenge(alice.addr,origin);
   const original=algosdk.decodeUnsignedTransaction(Buffer.from(challenge.transaction,'base64'));
@@ -66,7 +67,9 @@ test('wallet nonce signature verification, replay and expiry, public landing and
   await assert.rejects(WalletAuth.login(expired.nonce,sign(expired,alice),origin),/Invalid or expired/);
 
   const a=await login(alice), b=await login(bob), c=await login(admin);
-  assert.equal(a.identity.role,'investigator');assert.equal(b.identity.role,'verifier');assert.equal(c.identity.role,'admin');
+  assert.equal(a.identity.role,'investigator');assert.equal(b.identity.role,'verifier');
+  assert.equal((await http('/api/chain/params',{cookie:b.cookie})).status,403);
+  assert.equal((await http('/api/chain/submit',{body:{signed:'invalid'},cookie:b.cookie})).status,403);assert.equal(c.identity.role,'admin');
   assert.match(a.setCookie,/HttpOnly/);assert.match(a.setCookie,/SameSite=Strict/);
   assert.equal((await http('/api/auth/session',{cookie:a.cookie})).body.address,alice.addr);
   const file=Buffer.from('wallet-auth private record'), meta={name:'demo.txt',size:file.length}, hash=computeHashes(file).sha256;

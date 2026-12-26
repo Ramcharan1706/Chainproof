@@ -2,6 +2,12 @@
 
 ChainProof records a file fingerprint and metadata digest in a wallet-signed, confirmed Algorand TestNet transaction. It keeps a Neon PostgreSQL evidence catalog and custody history, rechecks recorded chain proofs and file hashes, and generates a PDF snapshot. It does **not** establish the provenance or truth of a file, store original evidence, or provide a legally certified chain of custody. Do not use it with real forensic, private, or sensitive evidence.
 
+## Blockchain provider: Tatum
+
+On Render set `BLOCKCHAIN_PROVIDER=tatum` and `TATUM_API_KEY` to your private Tatum RPC key. Do not add the key to Git, `VITE_*` variables, or the frontend. Tatum mode uses the official Algorand TestNet Algod and Indexer gateways with the `x-api-key` request header. Legacy ALGOD_SERVER/INDEXER_SERVER and their tokens are ignored in this mode. Local development may explicitly select `BLOCKCHAIN_PROVIDER=algonode`.
+
+Wallet authorization checks and transaction parameters are retrieved through the selected backend provider. The browser still signs with its own wallet; `GET /api/chain/params` and `POST /api/chain/submit` are restricted to authenticated investigators/administrators. The backend relays only signed zero-ALGO TestNet evidence proofs, never the login signature, and queries the configured indexer to independently establish the proof. The frontend may still use the wallet SDK's public Algorand network configuration for wallet initialization; it never receives the Tatum credential.
+
 ## Redesigned workspace
 
 The public landing screen explains wallet onboarding before opening the private evidence workspace. The desktop sidebar groups evidence, verification and operations; the compact mobile navigation uses the same routes. Overview and registry display actual accessible database records, with search, proof filters, sorting, pagination and a distinction between recorded proof and legacy records. Registration, verification, custody, transfers, certificates, verification logs, settings, evidence details and the local tamper lab share reusable panels, status indicators, copyable fingerprints and loading/error states.

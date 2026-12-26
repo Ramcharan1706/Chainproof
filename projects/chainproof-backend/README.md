@@ -18,7 +18,7 @@ The API initializes PostgreSQL tables on startup. Local tests use embedded Postg
 
 ## Deployment
 
-Deploy the repository-root render.yaml Blueprint and set DATABASE_URL when prompted. Use a pooled URL with `sslmode=verify-full&channel_binding=require`. No Render persistent disk is needed. Configure APP_ORIGIN (or use Render’s RENDER_EXTERNAL_URL) and optional ADMIN_WALLETS / VERIFIER_WALLETS address lists. Open the public landing page and sign in with a wallet; remove APP_ACCESS_PASSWORD. See root README for roles and access boundaries.
+Deploy the repository-root render.yaml Blueprint and set DATABASE_URL when prompted. Use a pooled URL with `sslmode=verify-full&channel_binding=require`. No Render persistent disk is needed. Set BLOCKCHAIN_PROVIDER=tatum and the private TATUM_API_KEY in Render (not a VITE variable). Configure APP_ORIGIN (or use Render’s RENDER_EXTERNAL_URL) and optional ADMIN_WALLETS / VERIFIER_WALLETS address lists. Open the public landing page and sign in with a wallet; remove APP_ACCESS_PASSWORD. See root README for roles and access boundaries.
 
 See the repository README for the current API and deployment instructions. The app records transaction notes, not Algorand Standard Assets or on-chain application state; the user signs zero-ALGO TestNet proofs (network fee only). All registration and transfer transactions are checked independently. A supplied original file is required for verification.
 

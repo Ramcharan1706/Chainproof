@@ -1,0 +1,11 @@
+import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import { requireRole, wrap } from '../auth/httpAuth';
+import { getTestnetParams } from '../blockchain/nodeProvider';
+import { submitProof } from '../blockchain/proofSubmission';
+const router=Router();
+router.use(requireRole('investigator','admin'));
+router.use(rateLimit({windowMs:5*60*1000,limit:30,standardHeaders:'draft-7',legacyHeaders:false,message:{error:'Proof request rate limit reached. Wait before retrying.'}}));
+router.get('/params',wrap(async(_req,res)=>res.json(await getTestnetParams())));
+router.post('/submit',wrap(async(req,res)=>res.json(await submitProof(req.body?.signed,req.identity!.address))));
+export default router;

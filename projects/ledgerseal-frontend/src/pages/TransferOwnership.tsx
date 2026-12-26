@@ -19,7 +19,7 @@ export default function TransferOwnership(){
  const [complete,setComplete]=useState<Pending|null>(null)
  const [review,setReview]=useState<{id:string;name:string;recipient:string}|null>(null)
  const {activeAddress}=useWallet()
- const {sendPayment}=useAlgoPayment()
+ const {sendPayment,ensureSubmitted}=useAlgoPayment()
  const valid=!!activeAddress&&!!id.trim()&&algosdk.isValidAddress(recipient.trim())&&recipient.trim()!==activeAddress
  function change(){setReview(null);setError('');setComplete(null)}
  async function reviewTransfer(){
@@ -42,6 +42,7 @@ export default function TransferOwnership(){
     if(!proof.success||!proof.txId)throw new Error(proof.error||'Wallet signing failed.')
     txnId=proof.txId;setPending({id:details.id,recipient:details.recipient,txnId})
    }
+   await ensureSubmitted(txnId)
    await evidenceAPI.transfer(details.id,details.recipient,txnId)
    setComplete({id:details.id,recipient:details.recipient,txnId});setPending(null);setReview(null);setId('');setRecipient('')
    void queryClient.invalidateQueries({queryKey:['evidence']});void queryClient.invalidateQueries({queryKey:['custody',details.id]})

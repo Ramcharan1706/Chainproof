@@ -14,9 +14,9 @@ services:
         value: production
       - key: DATABASE_URL
         sync: false
-      - key: INDEXER_SERVER
-        value: https://testnet-idx.algonode.cloud
       - key: TRUST_PROXY
         value: "1"
-      - key: ALGOD_SERVER
-        value: https://testnet-api.algonode.cloud
+      - key: BLOCKCHAIN_PROVIDER
+        value: tatum
+      - key: TATUM_API_KEY
+        sync: false

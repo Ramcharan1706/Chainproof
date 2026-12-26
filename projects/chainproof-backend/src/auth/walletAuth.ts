@@ -3,10 +3,10 @@ import { randomBytes, createHash, createPublicKey, verify } from 'node:crypto';
 import { initDB } from '../config/db';
 import { validAddress } from '../blockchain/algorandService';
 import { HttpError } from '../utils/errors';
+import { TESTNET_HASH, getTestnetParams, nodeRequest, jsonObject } from '../blockchain/nodeProvider';
 
 export type Role = 'admin' | 'investigator' | 'verifier';
 export interface Identity { address: string; role: Role; expiresAt: number }
-const TESTNET_HASH = 'SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=';
 const SESSION_SECONDS = 8 * 60 * 60;
 export const CHALLENGE_SECONDS = 5 * 60;
 const now = () => Math.floor(Date.now()/1000);
@@ -19,27 +19,21 @@ export function roleFor(address: string): Role {
   // Open demo onboarding; investigator may register and transfer only their own evidence.
   return 'investigator';
 }
-const algod = () => (process.env.ALGOD_SERVER || 'https://testnet-api.algonode.cloud').replace(/\/$/, '');
-async function algodGet(path: string) {
-  return fetch(algod()+path, {signal:AbortSignal.timeout(8000),
-    headers: process.env.ALGOD_TOKEN ? {'X-Algo-API-Token':process.env.ALGOD_TOKEN}:{}});
-}
 export class WalletNetwork {
-  static async lastRound() {
-    const result = await algodGet('/v2/transactions/params');
-    if (!result.ok) throw new HttpError(503,'TestNet unavailable; retry wallet sign-in');
-    const p = await result.json() as any;
-    if (p['genesis-id'] !== 'testnet-v1.0' || p['genesis-hash'] !== TESTNET_HASH || !Number.isSafeInteger(p['last-round'])) {
-      throw new HttpError(503,'Unexpected Algorand network');
-    }
-    return Number(p['last-round']);
-  }
-  static async isOriginalKey(address: string) {
-    const result = await algodGet('/v2/accounts/'+address+'?exclude=all');
-    if (result.status === 404) return true; // An unfunded, not-yet-created account has no rekey.
-    if (!result.ok) throw new HttpError(503,'Wallet authorization could not be checked');
-    const data = await result.json() as any;
-    return !data['auth-addr'] || data['auth-addr'] === address;
+  static async inspect(address: string) {
+    // The provider must identify itself as TestNet before we trust an account response.
+    const params = await getTestnetParams();
+    let response = await nodeRequest('algod','/v2/accounts/'+encodeURIComponent(address)+'?exclude=all','wallet authorization');
+    // Some gateways do not support the optional exclude filter. Retry only a 400,
+    // never a missing account, credential rejection, rate limit or network failure.
+    if(response.status===400)response=await nodeRequest('algod','/v2/accounts/'+encodeURIComponent(address),'wallet authorization');
+    const data = await jsonObject(response,'wallet authorization');
+    // Never treat an HTTP 404 or malformed success response as proof of a non-rekeyed wallet.
+    if(data.address!==address || !Number.isSafeInteger(data.round) || Number(data.round)<=0 ||
+      !Number.isSafeInteger(data.amount) || Number(data.amount)<0) throw new HttpError(503,'Invalid account authorization response from TestNet');
+    const auth=data['auth-addr'];
+    if(auth!==undefined&&auth!==null&&auth!==''&&!validAddress(auth))throw new HttpError(503,'Invalid account authorization address from TestNet');
+    return {round:params.lastRound,originalKey:auth===undefined||auth===null||auth===''||auth===address};
   }
 }
 
@@ -68,8 +62,8 @@ export function verifyLoginSignature(address: string, expected: string, signed: 
 export class WalletAuth {
   static async challenge(address: unknown, origin: string) {
     if (!validAddress(address)) throw new HttpError(400,'Valid Algorand address required');
-    if (!await WalletNetwork.isOriginalKey(address)) throw new HttpError(400,'Rekeyed and multisignature wallets are not supported by this sign-in version');
-    const round = await WalletNetwork.lastRound();
+    const {round,originalKey}=await WalletNetwork.inspect(address);
+    if (!originalKey) throw new HttpError(400,'Rekeyed wallets are not supported by this sign-in version');
     const nonce = randomToken(), expiresAt = now()+CHALLENGE_SECONDS;
     const transaction = Buffer.from(algosdk.encodeUnsignedTransaction(buildLoginTransaction(address,nonce,origin,expiresAt,round))).toString('base64');
     const db = await initDB();
@@ -82,7 +76,7 @@ export class WalletAuth {
     if (typeof nonce !== 'string' || !/^[a-f0-9]{64}$/.test(nonce) || typeof signed !== 'string') throw new HttpError(400,'Missing or invalid wallet signature');
     const db = await initDB(), challenge = await db.get('SELECT * FROM wallet_challenges WHERE nonce=$1 AND origin=$2 AND expires_at>$3',[nonce,origin,now()]);
     if (!challenge || !verifyLoginSignature(challenge.address,challenge.unsigned_tx,signed)) throw new HttpError(401,'Invalid or expired wallet challenge');
-    if (!await WalletNetwork.isOriginalKey(challenge.address)) throw new HttpError(401,'Wallet authorization changed');
+    if (!(await WalletNetwork.inspect(challenge.address)).originalKey) throw new HttpError(401,'Wallet authorization changed');
     const token = randomToken(), expiresAt = now()+SESSION_SECONDS;
     // Consume and create a session atomically, even across multiple backend instances.
     const result = await db.run(`WITH consumed AS (
