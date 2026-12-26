@@ -45,7 +45,7 @@
     "react-router-dom": "^7.13.1",
     "tailwind-merge": "^3.5.0",
     "tslib": "^2.6.2",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "scripts": {
     "generate:app-clients": "algokit project link --all",
