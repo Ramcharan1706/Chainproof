@@ -1,0 +1,23 @@
+name: Build and proof tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            projects/chainproof-backend/package-lock.json
+            projects/ledgerseal-frontend/package-lock.json
+      - run: npm ci --prefix projects/chainproof-backend
+      - run: npm test --prefix projects/chainproof-backend
+      - run: npm ci --prefix projects/ledgerseal-frontend
+      - run: npm run build --prefix projects/ledgerseal-frontend

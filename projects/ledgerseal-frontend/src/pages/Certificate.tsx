@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useSnackbar } from 'notistack';
 import { evidenceAPI } from '../services/api';
 
@@ -9,6 +9,7 @@ export default function Certificate() {
   const [memo, setMemo] = useState<string>('');
   const { enqueueSnackbar } = useSnackbar();
 
+  useEffect(() => () => { if (certificate) URL.revokeObjectURL(certificate) }, [certificate]);
   const generateCert = async () => {
     if (!evidenceId.trim()) {
       enqueueSnackbar('Please enter an evidence ID', { variant: 'warning' });
@@ -37,7 +38,7 @@ export default function Certificate() {
   return (
     <div className="space-y-4">
       <h1 className="text-3xl font-bold">Generate Evidence Certificate</h1>
-      <p className="text-sm text-white/70">Enter an evidence ID to generate a PDF certificate compiled from on-chain data and verification records.</p>
+      <p className="text-sm text-white/70">Enter an evidence ID to generate a PDF snapshot of the recorded evidence and latest checks; not a legally certified forensic report.</p>
       <input
         value={evidenceId}
         onChange={(e) => setEvidenceId(e.target.value)}

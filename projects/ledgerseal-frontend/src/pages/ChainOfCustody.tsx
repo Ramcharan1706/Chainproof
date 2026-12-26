@@ -1,6 +1,6 @@
 import { ArrowRightIcon, ClockIcon, UserCircleIcon } from '@heroicons/react/24/outline'
 import { useState, useEffect } from 'react'
-import { evidenceService, ChainEvent } from '../services/evidenceService'
+import type { ChainEvent } from '../services/evidenceService'
 import { evidenceAPI } from '../services/api'
 import { ellipseAddress } from '../utils/ellipseAddress'
 
@@ -30,7 +30,7 @@ export default function ChainOfCustody() {
           block: undefined,
         }))
       } else {
-        events = await evidenceService.fetchChainOfCustody()
+        events = []
       }
 
       if (events.length === 0 && id) {
@@ -62,7 +62,7 @@ export default function ChainOfCustody() {
           <input
             value={evidenceId}
             onChange={(e) => setEvidenceId(e.target.value)}
-            placeholder="Evidence ID (optional)"
+            placeholder="Evidence ID"
             className="w-full md:w-80 p-2 rounded-lg bg-white/10 border border-white/20 text-white"
           />
           <button
@@ -77,7 +77,7 @@ export default function ChainOfCustody() {
             className="btn-outline"
             disabled={loading}
           >
-            Load Recent on-chain
+            Clear timeline
           </button>
         </div>
       </header>
@@ -86,7 +86,7 @@ export default function ChainOfCustody() {
         {loading && (
           <div className="text-center py-8">
             <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-400 mb-4"></div>
-            <p className="text-white/70">Loading custody events from blockchain...</p>
+            <p className="text-white/70">Loading recorded custody proofs...</p>
           </div>
         )}
 

@@ -1,154 +1,49 @@
 import algosdk from 'algosdk';
 
-const ALGOD_SERVER = process.env.ALGOD_SERVER || 'https://testnet-api.algonode.cloud';
-const ALGOD_TOKEN = '';
-const INDEXER_SERVER = 'https://testnet-api.algonode.cloud';
+export const validAddress = (value: unknown): value is string => typeof value === 'string' && algosdk.isValidAddress(value);
+export const validTxnId = (value: unknown): value is string => typeof value === 'string' && /^[A-Z2-7]{52}$/.test(value);
+export const registrationNote = (hash: string, metadataHash: string) => `chainproof:v2:register:${hash}:${metadataHash}`;
+export const transferNote = (hash: string, previousTxn: string) => `chainproof:v2:transfer:${hash}:${previousTxn}`;
 
-const algod = new algosdk.Algodv2(ALGOD_TOKEN, ALGOD_SERVER, '');
-const indexer = new algosdk.Indexer(ALGOD_TOKEN, INDEXER_SERVER, '');
+export interface PaymentProof {
+  id: string;
+  sender: string;
+  'confirmed-round': number;
+  'intra-round-offset': number;
+  'round-time': number;
+  'tx-type': string;
+  'payment-transaction'?: { amount: number; receiver: string; 'close-remainder-to'?: string };
+  'rekey-to'?: string;
+  note?: string;
+}
+
+export const matchesProof = (txn: PaymentProof | undefined, id: string, from: string, to: string, note: string): txn is PaymentProof =>
+  !!txn && txn.id === id && txn['confirmed-round'] > 0 && txn['tx-type'] === 'pay' &&
+  txn.sender === from && txn['payment-transaction']?.receiver === to &&
+  txn['payment-transaction'].amount === 0 && !txn['payment-transaction']['close-remainder-to'] &&
+  !txn['rekey-to'] && typeof txn.note === 'string' && Buffer.from(txn.note, 'base64').toString('utf8') === note;
 
 export class BlockchainService {
-  static async verifyRegistrationTxn(txnId: string, expectedSender: string, expectedHash: string): Promise<boolean> {
-    try {
-      const txnInfo = await indexer.lookupTransactionByID(txnId).do();
-      const txn = txnInfo.transactions[0];
-      if (!txn || !txn['confirmed-round']) {
-        console.log(`Txn ${txnId} not confirmed`);
-        return false;
-      }
-
-      const paymentTxn = txn.txn.txn;
-      if (paymentTxn.type !== 'pay') {
-        console.log(`Not payment txn: ${paymentTxn.type}`);
-        return false;
-      }
-
-      if (paymentTxn.sender !== expectedSender) {
-        console.log(`Sender mismatch: ${paymentTxn.sender} != ${expectedSender}`);
-        return false;
-      }
-
-      if (paymentTxn.amt !== 1000000) {
-        console.log(`Amount mismatch: ${paymentTxn.amt} != 1000000`);
-        return false;
-      }
-
-      let noteStr = '';
-      if (paymentTxn.note && paymentTxn.note.length > 0) {
-        try {
-          noteStr = Buffer.from(paymentTxn.note, 'base64').toString('utf8');
-        } catch {
-          console.log(`Invalid note encoding`);
-          return false;
-        }
-      }
-
-      if (!noteStr.startsWith(`ledgerseal:register:${expectedHash}`)) {
-        console.log(`Note mismatch: "${noteStr}" != "ledgerseal:register:${expectedHash}"`);
-        return false;
-      }
-
-      console.log(`✅ Txn ${txnId} verified for ${expectedSender}`);
-      return true;
-    } catch (error) {
-      console.error(`Verification failed for ${txnId}:`, error);
-      return false;
-    }
+  static async lookup(id: string): Promise<PaymentProof | undefined> {
+    if (!validTxnId(id)) return undefined;
+    const url = (process.env.INDEXER_SERVER || 'https://testnet-idx.algonode.cloud').replace(/\/$/, '');
+    const token = process.env.INDEXER_TOKEN;
+    const result = await fetch(`${url}/v2/transactions/${id}`, {
+      headers: token ? { 'X-Indexer-API-Token': token } : {},
+      signal: AbortSignal.timeout(8000)
+    });
+    if (result.status === 404) return undefined;
+    if (!result.ok) throw new Error('Blockchain indexer unavailable');
+    return ((await result.json()) as { transaction?: PaymentProof }).transaction;
   }
 
-  static async verifyTransferTxn(txnId: string, expectedFrom: string, expectedTo: string, evidenceHash: string): Promise<boolean> {
-    try {
-      console.log(`[BlockchainService] Verifying transfer txn ${txnId} (from ${expectedFrom} to ${expectedTo}, hash ${evidenceHash}`);
-
-      let attempts = 0;
-      const maxAttempts = 30;
-      let txnInfo;
-      let txn;
-      while (attempts < maxAttempts) {
-        txnInfo = await indexer.lookupTransactionByID(txnId).do();
-        txn = txnInfo.transactions[0];
-        if (txn && txn['confirmed-round']) {
-          console.log(`Txn ${txnId} confirmed after ${attempts + 1} attempts`);
-          break;
-        }
-        console.log(`Waiting for ${txnId} confirmation... (${attempts + 1}/${maxAttempts})`);
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        attempts++;
-      }
-      if (!txn || !txn['confirmed-round']) {
-        console.log(`Txn ${txnId} not confirmed after ${maxAttempts}s`);
-        return false;
-      }
-
-      const paymentTxn = txn.txn.txn;
-      console.log(`Type: ${paymentTxn.type}, sender: ${paymentTxn.sender}, receiver: ${paymentTxn.receiver}, amount: ${paymentTxn.amt}`);
-
-      if (paymentTxn.type !== 'pay') {
-        console.log(`Not payment txn: ${paymentTxn.type}`);
-        return false;
-      }
-      if (paymentTxn.sender !== expectedFrom) {
-        console.log(`Sender mismatch: ${paymentTxn.sender} != ${expectedFrom}`);
-        return false;
-      }
-      if (paymentTxn.receiver !== expectedTo) {
-        console.log(`Receiver mismatch: ${paymentTxn.receiver} != ${expectedTo}`);
-        return false;
-      }
-      if (paymentTxn.amt !== 1000000) {
-        console.log(`Amount mismatch: ${paymentTxn.amt} != 1000000`);
-        return false;
-      }
-
-      let noteStr = '';
-      if (paymentTxn.note && paymentTxn.note.length > 0) {
-        try {
-          noteStr = Buffer.from(paymentTxn.note, 'base64').toString('utf8');
-        } catch (e) {
-          console.log(`Note decode error:`, e);
-          return false;
-        }
-        console.log(`Note: ${noteStr}`);
-      } else {
-        console.log('No note in txn');
-        return false;
-      }
-
-      if (!noteStr.startsWith('ledgerseal:transfer:')) {
-        console.log(`Note prefix mismatch: ${noteStr}`);
-        return false;
-      }
-
-      const parts = noteStr.split(':');
-      if (parts.length < 3) {
-        console.log(`Note format error: ${noteStr} (expected ledgerseal:transfer:evidenceId:newOwner)`);
-        return false;
-      }
-      console.log(`Note OK: evidenceId="${parts[2]}" (hash=${evidenceHash.slice(0,16)}...)`);
-
-      console.log(`✅ Transfer verified: ${txnId}`);
-      return true;
-    } catch (error) {
-      console.error(`Transfer verification ERROR ${txnId}:`, error);
-      return false;
-    }
-  }
-
-  static async getOwner(txnId: string): Promise<string | null> {
-    try {
-      const txnInfo = await indexer.lookupTransactionByID(txnId).do();
-      const txn = txnInfo.transactions[0];
-      if (txn && txn['confirmed-round'] && txn.txn.txn) {
-        return txn.txn.txn.sender;
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  }
-
-  static async getCustodyChain(evidenceHash: string) {
-    return [];
+  static async prove(id: string, from: string, to: string, note: string) {
+    const txn = await this.lookup(id);
+    return matchesProof(txn, id, from, to, note) ? txn : undefined;
   }
 }
 
+export function follows(previous: PaymentProof, next: PaymentProof) {
+  return next['confirmed-round'] > previous['confirmed-round'] ||
+    (next['confirmed-round'] === previous['confirmed-round'] && next['intra-round-offset'] > previous['intra-round-offset']);
+}

@@ -20,7 +20,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { getAlgodConfigFromViteEnvironment, getKmdConfigFromViteEnvironment } from './utils/network/getAlgoClientConfigs'
 
 let supportedWallets: SupportedWallet[]
-if (import.meta.env.VITE_ALGOD_NETWORK === 'localnet') {
+if (getAlgodConfigFromViteEnvironment().network === 'localnet') {
   const kmdConfig = getKmdConfigFromViteEnvironment()
   supportedWallets = [
     {
@@ -42,7 +42,7 @@ if (import.meta.env.VITE_ALGOD_NETWORK === 'localnet') {
   ]
 }
 
-export default function App() {
+
   const algodConfig = getAlgodConfigFromViteEnvironment()
 
   const walletManager = new WalletManager({
@@ -71,6 +71,7 @@ export default function App() {
     },
   });
 
+export default function App() {
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>

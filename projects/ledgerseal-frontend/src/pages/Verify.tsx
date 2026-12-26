@@ -69,9 +69,9 @@ export default function Verify() {
       setResult(verificationResult)
 
       enqueueSnackbar(
-        `Verification complete! Trust Score: ${verificationResult.trust_score}%`,
+        `Verification complete! Check Score: ${verificationResult.trust_score}%`,
         {
-          variant: verificationResult.integrity ? 'success' : 'error',
+          variant: verificationResult.integrity && verificationResult.chain ? 'success' : 'warning',
         }
       )
     } catch (error) {
@@ -90,6 +90,7 @@ export default function Verify() {
       return () => URL.revokeObjectURL(url)
     }
     setPreviewUrl('')
+    return undefined
   }, [file])
 
   return (
@@ -133,7 +134,7 @@ export default function Verify() {
             </p>
 
             <div className="aspect-video bg-white/5 rounded-xl overflow-hidden">
-              <img src={previewUrl} className="w-full h-full object-cover" />
+              {file.type.startsWith("image/") && <img src={previewUrl} alt="Selected evidence preview" className="w-full h-full object-cover" />}
             </div>
           </div>
         )}
@@ -162,8 +163,8 @@ export default function Verify() {
                 <XCircleIcon className="w-5 h-5 text-rose-300" />
               )}
               {result.integrity
-                ? 'Integrity Verified'
-                : 'Integrity Compromised'}
+                ? 'File hashes match'
+                : 'File hashes do not match'}
             </div>
 
             <div className="grid grid-cols-2 gap-4 text-sm">
@@ -177,7 +178,7 @@ export default function Verify() {
               <div className="bg-white/5 p-3 rounded-lg">
                 <p className="text-white/50">Metadata</p>
                 <p className="font-semibold text-white">
-                  {result.metadata ? 'Match (info only)' : 'Mismatch (name changed)'}
+                  {result.metadata ? 'Match (info only)' : 'Mismatch'}
                 </p>
               </div>
 
@@ -189,7 +190,7 @@ export default function Verify() {
               </div>
 
               <div className="bg-white/5 p-3 rounded-lg">
-                <p className="text-white/50">Trust Score</p>
+                <p className="text-white/50">Check Score</p>
                 <p className="font-semibold text-lg text-emerald-400">
                   {result.trust_score}%
                 </p>

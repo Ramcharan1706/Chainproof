@@ -94,10 +94,8 @@ export default function Upload() {
     try {
       setIsProcessing(true);
       const result = await sendPayment({
-        note: `ledgerseal:register:${hash}`,
-        amount: 1000000,
-        receiver: '2ZTFJNDXPWDETGJQQN33HAATRHXZMBWESKO2AUFZUHERH2H3TG4XTNPL4Y',
-        waitForConfirmation: false,
+        note: `chainproof:v2:register:${hash}:${await computeSHA256(new File([JSON.stringify({name:file.name,size:file.size})], 'metadata'))}`,
+        receiver: activeAddress,
       });
 
       if (!result.success || !result.txId) {
@@ -134,11 +132,11 @@ export default function Upload() {
       setEvidenceId(response.evidenceId || '');
       setStep('success');
 
-      enqueueSnackbar('✅ Evidence secured on blockchain!', { variant: 'success' });
+      enqueueSnackbar('Evidence hash registered on TestNet', { variant: 'success' });
     } catch (error: any) {
       console.error('Backend upload error:', error);
       enqueueSnackbar(`Backend error: ${error.message}`, { variant: 'error' });
-      setStep('error');
+      setStep('payment'); // Retry the same proof; never ask the wallet to pay again.
     } finally {
       setIsProcessing(false);
     }
@@ -163,9 +161,10 @@ export default function Upload() {
       setPreviewUrl(url);
       return () => URL.revokeObjectURL(url);
     }
+    return undefined;
   }, [file]);
 
-  const getExplorerLink = (id: string) => `https://testnet.algoexplorer.io/tx/${id}`;
+  const getExplorerLink = (id: string) => `https://testnet.explorer.perawallet.app/tx/${id}`;
 
   const StepIndicator = ({ current }: { current: Step }) => (
     <div className="flex items-center space-x-2 mb-6">
@@ -210,7 +209,7 @@ export default function Upload() {
             Analyzing...
           </>
         ) : (
-          '🔐 Generate Hash & Pay'
+          'Generate file hash'
         )}
       </button>
     </div>
@@ -295,7 +294,7 @@ export default function Upload() {
                   <p className="text-xl text-gray-600">{formatBytes(file.size)}</p>
                 </div>
               </div>
-              {previewUrl && (
+              {previewUrl && file.type.startsWith("image/") && (
                 <img src={previewUrl} className="mt-8 w-full max-h-80 object-cover rounded-2xl shadow-xl border-4 border-white" alt="Preview" />
               )}
             </div>
@@ -312,7 +311,7 @@ export default function Upload() {
             <div className="flex items-center gap-4 p-6 bg-yellow-100 rounded-2xl">
               <code className="flex-1 font-mono text-lg font-semibold text-yellow-900 break-all">{hash}</code>
             </div>
-            <FileSelectedButtons />
+            <p className="mt-3 text-gray-700">Sign a zero-ALGO TestNet transaction (network fee only) to register this hash.</p>
           </div>
         )}
 
@@ -345,7 +344,7 @@ export default function Upload() {
             </button>
             <button
               onClick={handleNext}
-              disabled={isProcessing || paymentLoading || !isReady}
+              disabled={isProcessing || paymentLoading || !isReady || !activeAddress}
               className="flex-1 bg-gradient-to-r from-emerald-500 to-teal-600 text-white py-5 rounded-2xl font-bold shadow-xl hover:shadow-2xl disabled:opacity-50 transition-all flex items-center justify-center gap-3"
             >
               {isProcessing || paymentLoading ? (

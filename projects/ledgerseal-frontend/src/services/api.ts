@@ -1,4 +1,4 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001/api';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
 const throwIfNotOk = async (response: Response) => {
   if (!response.ok) {
@@ -52,11 +52,11 @@ export const evidenceAPI = {
     await throwIfNotOk(response);
     return response.json();
   },
-  transfer: async (id: string, newOwner: string) => {
+  transfer: async (id: string, newOwner: string, txnId: string) => {
     const response = await fetch(`${API_BASE_URL}/evidence/${id}/transfer`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ newOwner }),
+      body: JSON.stringify({ newOwner, txnId }),
     });
     await throwIfNotOk(response);
     return response.json();
@@ -66,7 +66,7 @@ export const evidenceAPI = {
     await throwIfNotOk(response);
     return response.arrayBuffer();
   },
-  verify: async (id: string, file: File | undefined, metadata: any) => {
+  verify: async (id: string, file: File, metadata?: unknown) => {
     const formData = new FormData();
     formData.append('id', id);
     if (file) {

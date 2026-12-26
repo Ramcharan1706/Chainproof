@@ -168,3 +168,10 @@ cython_debug/
 # NPM
 node_modules
 
+
+# Runtime SQLite database and journals
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3

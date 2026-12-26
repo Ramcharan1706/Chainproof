@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: chainproof-demo
+    runtime: node
+    plan: starter
+    buildCommand: npm ci --include=dev --prefix projects/chainproof-backend && npm ci --include=dev --prefix projects/ledgerseal-frontend && npm run build --prefix projects/chainproof-backend && npm run build --prefix projects/ledgerseal-frontend
+    startCommand: npm start --prefix projects/chainproof-backend
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    disk:
+      name: evidence-db
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DB_PATH
+        value: /var/data/chainproof.db
+      - key: INDEXER_SERVER
+        value: https://testnet-idx.algonode.cloud
+      - key: TRUST_PROXY
+        value: "1"
+      - key: APP_ACCESS_PASSWORD
+        generateValue: true

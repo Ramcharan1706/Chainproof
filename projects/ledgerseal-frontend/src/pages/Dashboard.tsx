@@ -42,18 +42,18 @@ export default function Dashboard() {
   const { enqueueSnackbar } = useSnackbar()
   const navigate = useNavigate()
 
-  const { data: apiEvidence = [], isLoading } = useQuery({
+  const { data: apiEvidence = [], isLoading, isError } = useQuery({
     queryKey: ['evidence'],
     queryFn: () => evidenceAPI.list(),
   });
 
   const evidence: EvidenceItem[] = (apiEvidence as any[]).map((e: any) => ({
     id: e.id,
-    fileName: e.metadata?.name || 'Evidence',
+    fileName: (() => {try{return JSON.parse(e.metadata).name || 'Evidence'}catch{return 'Evidence'}})(),
     hash: e.file_hash,
     timestamp: new Date(e.timestamp * 1000).toISOString(),
     owner: e.owner,
-    status: 'verified' as EvidenceStatus
+    status: (e.proof_version === 2 ? 'verified' : 'pending') as EvidenceStatus
   }));
 
   const handleViewDetails = (item: EvidenceItem) => {
@@ -63,6 +63,7 @@ export default function Dashboard() {
 
   return (
     <section className="space-y-8">
+      {isError && <p role="alert">Unable to load evidence. Retry or check the service.</p>}
       <header className="text-center">
         <h1 className="text-4xl md:text-6xl font-bold bg-gradient-to-r from-blue-400 via-purple-400 to-cyan-400 bg-clip-text text-transparent">
           ChainProof Dashboard

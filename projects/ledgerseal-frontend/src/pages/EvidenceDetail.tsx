@@ -9,6 +9,7 @@ interface Evidence {
   owner: string;
   txn_id: string;
   metadata: string;
+  proof_version: number;
 }
 
 export default function EvidenceDetail() {
@@ -35,7 +36,8 @@ export default function EvidenceDetail() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-bold">Evidence {evidence.id}</h1>
+      <h1 className="text-3xl font-bold break-all">Evidence {evidence.id}</h1>
+      <p>{evidence.proof_version === 2 ? "Registration proof recorded" : "Legacy record: blockchain proof not established"}</p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <p>SHA256: {evidence.file_hash}</p>
@@ -43,7 +45,7 @@ export default function EvidenceDetail() {
           <p>Owner: {evidence.owner}</p>
           <p>Txn: {evidence.txn_id}</p>
         </div>
-        <pre>{evidence.metadata}</pre>
+        <pre className="whitespace-pre-wrap break-all">{evidence.metadata}</pre>
       </div>
     </div>
   );

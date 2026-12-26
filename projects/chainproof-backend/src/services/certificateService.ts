@@ -8,11 +8,11 @@ export async function generateCertificate(evidenceId: string) {
 
   const db = await initDB();
   const latestVerification = await db.get(
-    'SELECT * FROM verifications WHERE evidence_id = ? ORDER BY timestamp DESC LIMIT 1',
+    `SELECT * FROM verifications WHERE evidence_id = ? AND json_valid(result) AND json_extract(result, '$.proof_version') = 2 ORDER BY timestamp DESC LIMIT 1`,
     [evidenceId]
   );
-  const trustScore = latestVerification?.trust_score ?? 0;
-  const verificationTime = latestVerification?.timestamp ? new Date(latestVerification.timestamp * 1000).toLocaleString() : 'N/A';
+  const trustScore = latestVerification?.trust_score ?? 'Not verified';
+  const verificationTime = latestVerification?.timestamp ? new Date(latestVerification.timestamp * 1000).toISOString() : 'N/A';
 
   const metadata = evidence.metadata ? JSON.parse(evidence.metadata) : {};
 
@@ -29,7 +29,7 @@ export async function generateCertificate(evidenceId: string) {
     color: rgb(0.04, 0.4, 0.6),
   });
 
-  page.drawText('Verified Proof of Evidence on LedgerSeal', {
+  page.drawText('Demo record snapshot - not a forensic certification', {
     x: 40,
     y: height - 90,
     size: 12,
@@ -51,12 +51,13 @@ export async function generateCertificate(evidenceId: string) {
     font: timesRomanFont,
   });
 
-  page.drawText(`Secondary hash (SHA3-256): ${evidence.secondary_hash}`, {
+  page.drawText(`BLAKE2b-512: ${String(evidence.secondary_hash || '').slice(0,64)}`, {
     x: 40,
     y: height - 170,
-    size: 10,
+    size: 9,
     font: timesRomanFont,
   });
+  page.drawText(String(evidence.secondary_hash || '').slice(64), {x: 40, y: height - 180, size: 9, font: timesRomanFont});
 
   page.drawText(`Metadata hash: ${evidence.metadata_hash}`, {
     x: 40,
@@ -79,14 +80,14 @@ export async function generateCertificate(evidenceId: string) {
     font: timesRomanFont,
   });
 
-  page.drawText(`Evidence registered at: ${new Date(evidence.timestamp * 1000).toLocaleString()}`, {
+  page.drawText(`Evidence registered at: ${new Date(evidence.timestamp * 1000).toISOString()}`, {
     x: 40,
     y: height - 250,
     size: 12,
     font: timesRomanFont,
   });
 
-  page.drawText(`Latest trust score: ${trustScore}%`, {
+  page.drawText(`Latest check score: ${trustScore}`, {
     x: 40,
     y: height - 280,
     size: 12,
@@ -108,7 +109,7 @@ export async function generateCertificate(evidenceId: string) {
     color: rgb(0.35, 0.35, 0.35),
   });
 
-  const metadataLine = JSON.stringify(metadata, null, 2).slice(0, 380);
+  const metadataLine = JSON.stringify(metadata, null, 2).replace(/[^\x20-\x7e\n]/g, '?').slice(0, 380);
   page.drawText(metadataLine, {
     x: 40,
     y: height - 350,

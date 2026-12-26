@@ -1,294 +1,72 @@
-# ChainProof+: Forensic-Grade Blockchain-Based Digital Evidence Integrity System
+# ChainProof — Algorand TestNet evidence proof demo
 
-A comprehensive, enterprise-ready solution for managing digital evidence with blockchain-based integrity verification, wallet-authenticated ownership transfers, and tamper detection. Built on Algorand with real-time verification, role-based access control (RBAC), and decentralized storage options.
+ChainProof records a file fingerprint and metadata digest in a wallet-signed, confirmed Algorand TestNet transaction. It keeps a local evidence catalog and custody history, rechecks recorded chain proofs and file hashes, and generates a PDF snapshot. It does **not** establish the provenance or truth of a file, store original evidence, or provide a legally certified chain of custody. Do not use it with real forensic, private, or sensitive evidence.
 
----
+## What works
 
-## 🎯 Project Overview
+- Upload one file (up to 10 MB); browser and server independently calculate SHA-256; server also records BLAKE2b-512.
+- Register by signing a zero-ALGO self-payment on TestNet (network fee only), containing the SHA-256 and metadata digest.
+- Transfer recorded custody by signing a zero-ALGO payment to the new owner's TestNet address, referencing the evidence hash and preceding confirmed transaction.
+- Backend independently checks confirmation, type, sender, recipient, amount, exact note, and order; records custody atomically and rejects stale/replayed proofs.
+- Verify a supplied file against both hashes, compare filename/size metadata, and recheck the registration and recorded transfer proofs. The check score is a deterministic checklist, not an AI probability or legal assessment.
+- Download a PDF snapshot. Old/unverified records are explicitly marked legacy and are not considered validated.
 
-**ChainProof+** is a complete forensic evidence management system that leverages blockchain technology to ensure:
-- **Immutable records** of evidence ownership and custody chain
-- **Cryptographic verification** of file integrity (SHA-256 + BLAKE2b hashing)
-- **Tokenized ownership** via Algorand Standard Assets (ASA)
-- **Wallet-based authentication** with Pera Wallet for transaction signing
-- **Role-based access control** (Admin, Investigator, Auditor)
-- **Smart contract enforcement** of access policies and multi-signature approvals
-- **AI-enhanced verification** for tampering detection and deepfake risk assessment
-- **Decentralized architecture** with optional IPFS integration for file storage
+The Python/AlgoKit contract is an **experimental, unused prototype**. The application currently uses transaction notes, not ASAs, contract calls, tokens, RBAC/JWT, IPFS, AI tamper detection, or multisignature approvals.
 
----
+## Local development
 
-## ✨ Key Features
+Node 22 LTS and npm are recommended. Python/AlgoKit are not needed for the web app.
 
-### 🔐 Security & Integrity
-- **Dual-hash verification**: SHA-256 and BLAKE2b hashing for evidence integrity
-- **Transaction-based proof**: Every transfer recorded on Algorand blockchain
-- **Tamper detection**: AI heuristics to identify potential file manipulation
-- **Access control**: RBAC system restricting evidence operations to authorized roles
-
-### 💼 Ownership & Custody
-- **ASA tokenization**: Each evidence file represented as a unique Algorand token
-- **Real-time transfers**: Pera Wallet-approved asset transfers with blockchain recording
-- **Ownership timeline**: Visual history of all custody changes with timestamps
-- **Multi-signature approval**: Optional 2-3 signature requirements for critical evidence
-- **Transaction notes**: Evidence metadata embedded in blockchain for full traceability
-
-### 📊 Verification & Audit
-- **Trust scoring**: Automated verification scoring (0-100%) based on integrity + metadata + chain validation
-- **Verification logs**: Complete audit trail of all verification operations
-- **QR certificates**: Downloadable forensic certificates with blockchain verification links
-- **Chain of custody tracking**: Immutable record of evidence movement between stakeholders
-
-### 🎨 User Experience
-- **Drag-and-drop upload**: Seamless evidence file ingestion
-- **Visual timeline**: Graph-based ownership and custody history
-- **Real-time dashboard**: Live transaction status and blockchain updates
-- **Downloadable reports**: PDF forensic certificates with QR codes linking to on-chain proof
-- **Responsive design**: Works on desktop and tablet for field operations
-
-### 🌐 Integration & Scalability
-- **IPFS support** (optional): Decentralized file storage while maintaining on-chain hash references
-- **Public read access**: Evidence list and details publicly queryable; write operations require authentication
-- **JWT token-based auth**: Session management with role-based permissions
-- **Rate limiting**: API protection against abuse (100 requests/15 minutes)
-
----
-
-## 🛠️ Tech Stack
-
-### Backend
-- **Node.js** + **Express.js** — REST API server
-- **TypeScript** — Type-safe backend development
-- **SQLite** — Local database for evidence metadata
-- **Algorand SDK** — Blockchain integration for ASA creation and transactions
-- **jsonwebtoken (JWT)** — Authentication and authorization
-- **Multer** — File upload handling
-- **pdf-lib** — PDF certificate generation
-- **qrcode** — QR code generation for blockchain proof links
-- **cors**, **helmet**, **morgan**, **express-rate-limit** — Security & monitoring
-
-### Frontend
-- **React 18** + **TypeScript** — UI framework
-- **Vite** — Lightning-fast dev server and build
-- **Tailwind CSS** — Utility-first styling
-- **use-wallet-react** — Pera Wallet integration
-- **React Router** — Client-side navigation
-- **@tanstack/react-query** — Server state management
-- **notistack** — Toast notifications
-- **@heroicons/react** — Icon library
-- **AlgoKit Utils** — Algorand client utilities
-
-### Smart Contracts
-- **Python/PyTeal (AlgoPy)** — Algorand smart contract language
-- **AlgoKit** — Development framework and deployment
-
-### Infrastructure
-- **Algorand TestNet** — Blockchain network (configurable for MainNet)
-- **Docker** (optional) — Containerization support
-
----
-
-## 📦 Project Structure
-
-```
-ledgerseal/
-├── projects/
-│   ├── chainproof-backend/          # Express API server
-│   │   ├── src/
-│   │   │   ├── blockchain/          # Algorand integration
-│   │   │   ├── services/            # Business logic
-│   │   │   ├── controllers/         # API endpoints
-│   │   │   ├── routes/              # Route definitions
-│   │   │   ├── middleware/          # Auth & RBAC
-│   │   │   ├── verification/        # Verification engine
-│   │   │   ├── utils/               # Hashing & utilities
-│   │   │   └── config/              # Database setup
-│   │   └── package.json
-│   │
-│   ├── ledgerseal-frontend/         # React web app
-│   │   ├── src/
-│   │   │   ├── pages/               # Page components
-│   │   │   ├── components/          # Reusable components
-│   │   │   ├── services/            # API client
-│   │   │   └── utils/               # Helpers
-│   │   └── package.json
-│   │
-│   └── ledgerseal-contracts/        # Smart contracts
-│       ├── smart_contracts/
-│       │   └── ledger_seal/
-│       │       ├── contract.py      # RBAC contract
-│       │       └── deploy_config.py
-│       └── pyproject.toml
-│
-└── README.md
+```sh
+npm ci --prefix projects/chainproof-backend
+npm ci --prefix projects/ledgerseal-frontend
+npm run dev --prefix projects/chainproof-backend
+# In another terminal:
+npm run dev --prefix projects/ledgerseal-frontend
 ```
 
----
+Open http://localhost:5173. Connect a TestNet wallet funded with test ALGO for the network fee. Use synthetic test files only. If the indexer hasn't caught up after signing, retry the same transaction rather than signing again.
 
-## 🚀 Setup & Installation
+The frontend proxies /api to the backend locally. In a hosted build, the backend serves both API and frontend. Copy backend .env.example to .env to override settings. Do not commit passwords, tokens, database files, or wallet seeds. The app is TestNet-only; don't point the backend at a different chain.
 
-### Prerequisites
-- **Node.js** v20+ and **npm** v9+
-- **Python** 3.10+ (for smart contracts)
-- **AlgoKit** CLI ([install guide](https://github.com/algorandfoundation/algokit-cli#install))
-- **Pera Wallet** extension (for transaction signing)
+## Deploy and maintain (Render)
 
-### Quick Start
+1. Apply the changes to your GitHub repository. In Render, choose **New → Blueprint**, connect the repository, and select the branch with `render.yaml`.
+2. Review the paid Starter web service and persistent disk. Render builds both packages and serves the UI and API at a single HTTPS URL. Health checks use /health; with the CI workflow enabled, subsequent deploys wait for checks.
+3. In service Environment settings, retrieve the generated APP_ACCESS_PASSWORD; sign in with username **chainproof** and that password. Do not share the secret publicly. This shared gate is for an invited demo only; it does not replace individual accounts or RBAC.
+4. Test with a TestNet wallet. Register a harmless file, verify it, transfer to a second wallet, and verify the chain again. Check /health and service logs.
 
-#### 1. Clone & Install Dependencies
-```bash
-git clone <repository-url>
-cd ledgerseal
+The SQLite database is stored at /var/data/chainproof.db on the persistent disk. Keep one instance; do not scale horizontally with this design. Free/ephemeral hosting is inappropriate for persistent evidence records. Back up SQLite using its online backup API or the sqlite3 .backup command; never copy only the live DB file while WAL writes are in flight. Test restore in an isolated service. Backups contain metadata and must be access-controlled and encrypted. The disk does not itself replace an independent backup.
 
-# Install backend dependencies
-cd projects/chainproof-backend
-npm install
+Run the checks before deploying:
 
-# Install frontend dependencies
-cd ../ledgerseal-frontend
-npm install
-
-# Install contract dependencies (optional)
-cd ../ledgerseal-contracts
-pip install -r requirements.txt  # or poetry install
+```sh
+npm test --prefix projects/chainproof-backend
+npm run build --prefix projects/ledgerseal-frontend
 ```
 
-#### 2. Configure Environment
+## API
 
-Create `.env` file in `projects/chainproof-backend/` with the following variables:
+All /api routes share the demo gate in production.
 
-- `ALGOD_SERVER`, `ALGOD_PORT`, `ALGOD_TOKEN` — Algorand node connection (use PureStake or LocalNet)
-- `INDEXER_SERVER`, `INDEXER_PORT`, `INDEXER_TOKEN` — Algorand indexer endpoint
-- `DEPLOYER_MNEMONIC` — 25-word seed phrase for smart contract deployment
-- `JWT_SECRET` — Secret key for JWT token signing (use a strong random string)
-- `USE_IPFS` (optional) — Set to `true` to enable IPFS file storage
-- `IPFS_API_URL` (optional) — IPFS node endpoint (default: Infura gateway)
-- `VITE_API_BASE_URL` — Frontend API base URL (default: `http://localhost:3001/api`)
+- GET /health — DB liveness
+- GET /api/evidence — up to 500 evidence records
+- GET /api/evidence/:id — record
+- GET /api/evidence/:id/history — custody proof records
+- GET /api/evidence/logs — recent new-style check records
+- GET /api/evidence/:id/certificate — PDF snapshot
+- POST /api/evidence/register — multipart file, owner, txnId
+- POST /api/evidence/verify — multipart id and file
+- POST /api/evidence/:id/transfer — JSON newOwner, txnId
 
-See `.env.example` for reference structure.
+See [audit and improvement roadmap](docs/AUDIT.md) for limitations and remaining work.
 
-#### 3. Start Development Servers
+## Legacy database
 
-**Backend** (from `projects/chainproof-backend/`):
-```bash
-npm run dev
-# Runs on http://localhost:3001
-```
+The previously committed database is intentionally removed from source control. Preserve any authorized historical database outside Git before upgrading; use a copy, never overwrite the only record. Schema initialization preserves existing rows but labels them unproven (proof_version 0); old fabricated verification results are excluded from the new logs. Previously recorded evidence cannot be retroactively claimed valid. Reassess imported data independently. Removal from HEAD does not remove the database from Git history.
 
-**Frontend** (from `projects/ledgerseal-frontend/`):
-```bash
-npm run dev
-# Runs on http://localhost:5173
-```
+## References
 
-#### 4. Test the Application
-
-1. Open `http://localhost:5173` in your browser
-2. Click wallet icon → Connect with Pera Wallet
-3. Go to **Settings** → Select role → **Login with Wallet Role**
-4. Navigate to **Upload** → Upload evidence file
-5. View on **Dashboard** → Click evidence card → See **Ownership Timeline**
-6. Try **Transfer Ownership** → Approve in Pera Wallet → Verify on-chain
-
----
-
-## 🔑 Core Workflows
-
-### Evidence Registration
-1. User uploads file via drag-and-drop
-2. Backend computes SHA-256 + BLAKE2b hashes
-3. Algorand creates ASA token (1 unit, non-divisible)
-4. Transaction recorded with evidence metadata in note field
-5. Evidence stored in database with asset ID reference
-
-### Ownership Transfer
-1. User selects evidence and new owner address
-2. Frontend constructs ASA transfer transaction
-3. Pera Wallet prompts for approval and signature
-4. Backend verifies transaction on-chain
-5. Custody record created with transaction ID
-6. Evidence ownership updated in database
-
-### Verification
-1. User provides evidence ID and optional file
-2. Backend recomputes hashes if file provided
-3. AI heuristics analyze for deepfake/tampering risk
-4. Trust score calculated (0-100%)
-5. Verification result stored with risk level
-6. User can download forensic certificate with QR code
-
----
-
-## 📝 API Endpoints
-
-### Authentication
-- `POST /api/auth/login` — Login with wallet address & role → receive JWT token
-
-### Evidence (Public Read)
-- `GET /api/evidence` — List all evidence
-- `GET /api/evidence/:id` — Get evidence details
-- `GET /api/evidence/:id/history` — Get ownership timeline
-- `GET /api/evidence/:id/certificate` — Download forensic PDF
-
-### Evidence (Protected Write)
-- `POST /api/evidence/register` — Upload & register new evidence (Investigator+)
-- `POST /api/evidence/verify` — Verify evidence integrity (Investigator+)
-- `POST /api/evidence/:id/transfer` — Initiate ownership transfer (Investigator+)
-- `POST /api/evidence/:id/transfer/approve` — Approve multi-sig transfer (Admin/Investigator)
-
----
-
-## 🔐 Role-Based Access Control (RBAC)
-
-| Role | Upload | Verify | Transfer | Approve |
-|------|--------|--------|----------|---------|
-| **Admin** | ✅ | ✅ | ✅ | ✅ |
-| **Investigator** | ✅ | ✅ | ✅ | ✅ |
-| **Auditor** | ❌ | ✅ | ❌ | ❌ |
-
----
-
-## 🚀 Future Scope
-
-### Planned Enhancements
-- **Mobile Application** — Native iOS/Android app using React Native for field evidence collection with offline support
-- **Advanced AI Integration** — Integrate leading AI models for facial recognition, forgery detection, and metadata analysis
-- **Distributed Evidence Network** — Multi-node blockchain deployment for enhanced redundancy and geographic resilience
-- **Regulatory Compliance Modules** — Support for GDPR, HIPAA, and jurisdiction-specific evidence handling standards
-- **Automated Chain-of-Custody Reporting** — Generate compliant forensic reports with automated notifications
-- **Evidence Encryption at Rest** — AES-256 encryption for stored evidence with key management services
-- **Integration with Law Enforcement Systems** — Direct API integration with major law enforcement databases and case management systems
-- **Advanced Analytics Dashboard** — Trends, anomaly detection, and predictive analysis for evidence patterns
-- **Blockchain Explorer UI** — Custom explorer for easy transaction verification and audit trails
-- **Multi-Chain Support** — Extend blockchain support to Ethereum, Polygon, and other networks for institutional choice
-
----
-
-## 📚 Project Documentation
-
-For detailed information, refer to:
-- [Smart Contracts](projects/ledgerseal-contracts/README.md)
-- [Frontend](projects/ledgerseal-frontend/README.md)
-
----
-
-## 🤝 Contributing & Support
-
-This is a production-ready forensic evidence management system. For issues, feature requests, or contributions, please follow the standard Git workflow.
-
----
-
-## 📄 License
-
-Proprietary — ChainProof+ Evidence Management System
-
----
-
-## 🎯 Next Steps
-
-1. Deploy smart contracts to Algorand TestNet/MainNet
-2. Set up production Algorand API endpoints
-3. Configure IPFS for decentralized file storage
-4. Integrate advanced AI tampering detection APIs
-5. Deploy frontend to web hosting
-6. Conduct security audit for production use
+- https://render.com/docs/blueprint-spec
+- https://render.com/docs/disks
+- https://dev.algorand.co/reference/rest-api/indexer/operations/lookuptransaction/

@@ -74,7 +74,7 @@ export default function VerificationLogs() {
           Verification Logs
         </h1>
         <p className="mt-3 text-white/70 max-w-3xl mx-auto">
-          Track verification history and trust scores for all evidence in the system.
+          Track verification history and check scores for all evidence in the system.
         </p>
       </header>
 
@@ -85,7 +85,7 @@ export default function VerificationLogs() {
           <p className="text-3xl font-bold text-cyan-400">{logs.length}</p>
         </div>
         <div className="glass-card p-6 text-center">
-          <p className="text-white/60 text-sm mb-2">Average Trust Score</p>
+          <p className="text-white/60 text-sm mb-2">Average Check Score</p>
           <p className={`text-3xl font-bold ${avgTrustScore >= 80 ? 'text-emerald-400' : avgTrustScore >= 60 ? 'text-blue-400' : 'text-yellow-400'}`}>
             {avgTrustScore}%
           </p>
@@ -171,7 +171,7 @@ export default function VerificationLogs() {
               </p>
             )}
 
-            {/* Trust score bar */}
+            {/* Check score bar */}
             <div className="mt-3 w-full bg-white/10 rounded-full h-1">
               <div
                 className={`h-1 rounded-full transition-all ${

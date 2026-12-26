@@ -1,70 +1,28 @@
 import { initDB } from '../config/db';
 import { computeHashes, hashMetadata } from '../utils/hash';
-import { BlockchainService } from '../blockchain/algorandService';
-import { VerificationEngine } from '../verification/engine';
+import { BlockchainService, registrationNote, validAddress, validTxnId } from '../blockchain/algorandService';
+import { HttpError } from '../utils/errors';
 
 export class EvidenceService {
-  static dbPromise = initDB();
-
-  /**
-   * Register evidence file with hashes and metadata to local DB
-   */
-  static async registerEvidence(txnId: string, fileBuffer: Buffer, metadata: any, owner: string) {
-    const db = await this.dbPromise;
+  static async registerEvidence(txnId: string, fileBuffer: Buffer, metadata: {name: string; size: number}, owner: string) {
+    if (!validTxnId(txnId) || !validAddress(owner)) throw new HttpError(400, 'Invalid transaction ID or owner');
+    const db = await initDB();
     const hashes = computeHashes(fileBuffer);
     const metadataHash = hashMetadata(metadata);
-    const evidenceId = `ev_${hashes.sha256.slice(0, 8)}`;
-
-    console.log(`[EvidenceService] Registering evidence: id=${evidenceId}, txnId=${txnId}, owner=${owner}, sha256=${hashes.sha256}`);
-
-    try {
-      // Check for duplicates
-      const existingEvidence = await db.get(
-        'SELECT id, owner, txn_id FROM evidence WHERE file_hash = ?',
-        [hashes.sha256]
-      );
-
-      if (existingEvidence) {
-        console.log(`Already exists: ${existingEvidence.id}`);
-        return {
-          evidenceId: existingEvidence.id,
-          hash: hashes.sha256,
-          txnId: existingEvidence.txn_id,
-          isExisting: true,
-          message: `Already registered: ${existingEvidence.id}`
-        };
-      }
-
-      await db.run(
-        `INSERT INTO evidence (id, file_hash, secondary_hash, metadata_hash, metadata, owner, txn_id, timestamp)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          evidenceId,
-          hashes.sha256,
-          hashes.blake2b,
-          metadataHash,
-          JSON.stringify(metadata),
-          owner,
-          txnId,
-          Date.now() / 1000
-        ]
-      );
-
-      console.log(`✅ Evidence REGISTERED: ${evidenceId}`);
-      return { evidenceId, hash: hashes.sha256, txnId };
-    } catch (error) {
-      console.error(`[EvidenceService] Registration failed:`, error);
-      throw error;
-    }
+    const proof = await BlockchainService.prove(txnId, owner, owner, registrationNote(hashes.sha256, metadataHash));
+    if (!proof) throw new HttpError(409, 'Registration proof not confirmed or does not match. Retry with the same transaction ID.');
+    const evidenceId = `ev_${hashes.sha256}`;
+    await db.run(
+      `INSERT INTO evidence (id,file_hash,secondary_hash,metadata_hash,metadata,owner,txn_id,timestamp,registration_owner,last_txn_id,proof_version)
+       VALUES (?,?,?,?,?,?,?,?,?,?,2) ON CONFLICT(file_hash) DO NOTHING`,
+      [evidenceId, hashes.sha256, hashes.blake2b, metadataHash, JSON.stringify(metadata), owner, txnId, proof['round-time'], owner, txnId]
+    );
+    const existing = await db.get('SELECT id, txn_id, proof_version FROM evidence WHERE file_hash = ?', hashes.sha256);
+    if (existing?.txn_id !== txnId || existing?.proof_version !== 2) throw new HttpError(409, 'This file already has a different registration. Legacy evidence requires review.');
+    return { evidenceId: existing.id, hash: hashes.sha256, txnId };
   }
 
-  /**
-   * Retrieve evidence by ID
-   */
   static async getEvidence(evidenceId: string) {
-    const db = await this.dbPromise;
-    const row = await db.get('SELECT * FROM evidence WHERE id = ?', [evidenceId]);
-    return row;
+    return (await initDB()).get('SELECT * FROM evidence WHERE id = ?', evidenceId);
   }
 }
-
